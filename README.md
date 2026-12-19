@@ -55,7 +55,27 @@ Raspberry Pi 4 (2 GB) 1080p video ve HTML için yeterlidir. 4K video için Pi 5 
 
 ## Kurulum
 
-### 1. Sunucu (bir kez)
+### KilitX panelinden (önerilen)
+
+KilitX 1.28 ve sonrasında yönetim panelinde **🧩 Eklentiler** penceresi vardır:
+
+1. **💻 Bu bilgisayara sunucu olarak kur**: Pano sunucusunu yönetim bilgisayarına kurar (yönetici onayı istenir)
+   ve web panelini açar. Panelde şifreyi belirleyin, **Ayarlar** bölümündeki kanal kodunu kopyalayın.
+2. Kanal kodunu pencereye yapıştırın, grubu ve **📺 Tam ekran** seçeneğini belirleyin.
+3. Ekran olacak öğrenci bilgisayarlarını seçip **⬇ Kur / güncelle**. Dosya bir kez GitHub'dan indirilir, bu deponun
+   anahtarıyla doğrulanır ve yerel ağdan dağıtılır; KilitX servisi kurar ve eşleştirir.
+
+Aynı pencereden ayarlar değiştirilir (**⚙ Ayarları uygula**, `kilitx-pano ayarla`) ve eklenti kaldırılır. Tam ekran
+gösteren bilgisayarlar KilitX ana ekranında ayrı bir **📺 Pano ekranları** bölümünde görünür; "Hepsini Kilitle"
+onlara dokunmaz. Eklentiyi kullanmayan okulun bilgisayarlarına hiçbir şey kurulmaz.
+
+Sürümler bu deponun kendi Ed25519 anahtarıyla imzalanır (`SHA256SUMS.txt.sig`, GitHub gizli değeri
+`PANO_IMZA_ANAHTARI`). KilitX bu anahtarın açık yarısını yalnızca bu eklenti için tanır; KilitX'in kendi imza
+anahtarı burada kullanılmaz.
+
+### Elle kurulum
+
+#### 1. Sunucu (bir kez)
 
 Okulda sürekli açık duran bir bilgisayarda (KilitX yönetim bilgisayarı olabilir):
 
@@ -73,7 +93,7 @@ Paneli **o bilgisayarda** `http://127.0.0.1:7890` adresinden açın ve şifre be
 yalnızca sunucunun kendisinden belirlenebilir; sonra ağdaki her bilgisayardan `http://<sunucu-ip>:7890`
 adresiyle girilir.
 
-### 2. Ekranlar
+#### 2. Ekranlar
 
 Panelde **Ayarlar → Cihaz kodu** bölümündeki kodu kopyalayın (`PANO1:…`).
 
@@ -159,6 +179,10 @@ KilitX 7877–7882'yi kullanır; aynı bilgisayarda çakışmaz.
 kilitx-pano sunucu [--adres 0.0.0.0:7890]
 kilitx-pano kod                       # cihaz kodunu yazdır (sunucuda)
 kilitx-pano eslestir <kod> [--ad …] [--grup …] [--tarayici evet|hayir]
+kilitx-pano ayarla [--ad …] [--grup …] [--tarayici evet|hayir]   # kod gerekmez
+kilitx-pano durum                     # sürüm ve eşleşme (JSON; KilitX okur)
+kilitx-pano kur [--sunucu] | kaldir   # Windows: zamanlanmış görevleri kurar / kaldırır
+kilitx-pano imzala SHA256SUMS.txt     # sürüm listesini imzalar (PANO_IMZA_ANAHTARI)
 kilitx-pano cihaz                     # ekran ajanı
 kilitx-pano tarayici [--zorla]        # tam ekran tarayıcı
 kilitx-pano kurallar [database.rules.json]

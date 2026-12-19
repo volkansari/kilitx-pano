@@ -106,6 +106,26 @@ pub fn eslestir(dizin: &Path, kod: &str, ad: Option<String>, grup: Option<String
     Ok(ayar)
 }
 
+/// `ayarla` alt komutu: eşleşmiş cihazın adını, grubunu ya da tam ekran seçeneğini değiştirir (kod gerekmez;
+/// KilitX Eklentiler penceresi bunu kullanır). Verilmeyen değer olduğu gibi kalır.
+pub fn ayarla(dizin: &Path, ad: Option<String>, grup: Option<String>, tarayici: Option<bool>) -> Result<CihazAyari, String> {
+    let mut ayar = ayar_oku(dizin).ok_or("Bu cihaz eşleşmemiş; önce: kilitx-pano eslestir PANO1:…")?;
+    if let Some(ad) = ad.filter(|a| !a.trim().is_empty()) {
+        ayar.ad = ad.trim().to_string();
+    }
+    if let Some(g) = grup {
+        ayar.grup = g.trim().to_string();
+    }
+    if let Some(t) = tarayici {
+        ayar.tarayici = t;
+    }
+    let yol = ayar_yolu(dizin);
+    std::fs::write(&yol, serde_json::to_vec_pretty(&ayar).expect("json")).map_err(|e| format!("{}: {e}", yol.display()))?;
+    crate::sunucu::gizli_yap(&yol);
+    sahibini_esitle(dizin, &yol);
+    Ok(ayar)
+}
+
 /// root ile yazılan ayar dosyası, servisin kullanıcısına ait klasördeyse ona devredilir.
 fn sahibini_esitle(dizin: &Path, yol: &Path) {
     #[cfg(unix)]
@@ -863,6 +883,11 @@ mod testler {
         assert_eq!(b.ad, "Koridor");
         assert_eq!(b.grup, "giris");
         assert!(!b.tarayici);
+        // ayarla kodu ve kimliği korur, yalnızca verilenleri değiştirir.
+        let c = ayarla(&dizin, None, Some("koridor".into()), Some(true)).unwrap();
+        assert_eq!((c.id.as_str(), c.ad.as_str(), c.grup.as_str(), c.tarayici), (a.id.as_str(), "Koridor", "koridor", true));
+        assert_eq!(c.kod.k, kod.k);
+        assert!(ayarla(&dizin.join("yok"), None, None, None).is_err());
         std::fs::remove_dir_all(&dizin).unwrap();
     }
 }

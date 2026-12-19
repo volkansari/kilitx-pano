@@ -144,6 +144,11 @@ impl Imzaci {
         self.cift.public_key().as_ref().to_vec()
     }
 
+    /// Ham Ed25519 imzası (64 bayt).
+    pub fn imzala_ham(&self, mesaj: &[u8]) -> Vec<u8> {
+        self.cift.sign(mesaj).as_ref().to_vec()
+    }
+
     pub fn imzala<T: Serialize>(&self, tur: &str, kanal: &str, deger: &T) -> Imzali {
         let v = serde_json::to_string(deger).expect("json");
         let i = self.cift.sign(&imza_girdisi(tur, kanal, &v));

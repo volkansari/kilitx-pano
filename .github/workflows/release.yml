@@ -76,6 +76,18 @@ jobs:
           merge-multiple: true
       - name: Sağlama toplamları
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # KilitX'in Eklentiler penceresi ve öğrenci bilgisayarındaki KilitX servisi yalnızca bu imzayı taşıyan
+      # dosyaları kurar. Açık anahtar KilitX'in eklenti kataloğundadır (common/src/eklenti.rs).
+      - uses: actions/checkout@v7
+        with:
+          path: kaynak
+      - uses: dtolnay/rust-toolchain@stable
+      - name: İmzala
+        env:
+          PANO_IMZA_ANAHTARI: ${{ secrets.PANO_IMZA_ANAHTARI }}
+        run: |
+          test -n "$PANO_IMZA_ANAHTARI" || { echo "PANO_IMZA_ANAHTARI gizli değeri yok"; exit 1; }
+          cargo run --release --locked --manifest-path kaynak/Cargo.toml -- imzala dist/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}

@@ -1,6 +1,7 @@
 //! KilitX Pano: uzaktan yönetilen dijital tabela (KilitX eklentisi, ayrı kurulur).
 
 mod cihaz;
+mod eklenti;
 mod firebase;
 mod kripto;
 mod kurallar;
@@ -20,6 +21,8 @@ Kullanım:
         Cihazları bağlamak için kanal kodunu yazdırır (sunucu bilgisayarında).
   kilitx-pano eslestir <PANO1:…> [--ad Koridor-1] [--grup koridor] [--tarayici evet|hayir]
         Bu bilgisayarı ekran olarak kanala bağlar (Linux'ta sudo ile).
+  kilitx-pano ayarla [--ad Koridor-1] [--grup koridor] [--tarayici evet|hayir]
+        Eşleşmiş ekranın adını, grubunu ya da tam ekran seçeneğini değiştirir (kod gerekmez).
   kilitx-pano cihaz
         Ekran ajanı: içeriği indirir, oynatıcıyı 127.0.0.1:7892'de verir (servis olarak çalışır).
   kilitx-pano tarayici [--zorla]
@@ -27,6 +30,10 @@ Kullanım:
   kilitx-pano kurallar [database.rules.json]
         Firebase kuralları: dosya verilirse (ör. KilitX'in bulut/database.rules.json) ona pano bölümünü
         ekleyip yazdırır; verilmezse yalnızca pano kurallarını yazdırır.
+  kilitx-pano durum
+        Kurulu sürüm, eşleştirme ve tam ekran durumu (JSON; KilitX servisi okur).
+  kilitx-pano kur [--sunucu] | kaldir
+        Windows: görevleri kaydeder / kaldırır (yönetici olarak; KilitX eklenti kurulumu çağırır).
   kilitx-pano surum
 
 Veri klasörü KILITX_PANO_DATA ortam değişkeniyle değiştirilebilir.
@@ -62,6 +69,16 @@ fn veri_dizini(alt: &str) -> PathBuf {
     }
 }
 
+/// `--tarayici evet|hayir`
+fn tarayici_secenegi(args: &[String]) -> Result<Option<bool>, String> {
+    match secenek(args, "--tarayici").as_deref() {
+        None => Ok(None),
+        Some("evet" | "e" | "1" | "true") => Ok(Some(true)),
+        Some("hayir" | "hayır" | "h" | "0" | "false") => Ok(Some(false)),
+        Some(d) => Err(format!("--tarayici evet ya da hayir olmalı: {d}")),
+    }
+}
+
 fn secenek(args: &[String], ad: &str) -> Option<String> {
     args.iter().position(|a| a == ad).and_then(|i| args.get(i + 1)).cloned()
 }
@@ -81,14 +98,8 @@ fn calistir() -> Result<(), String> {
         Some("cihaz") => cihaz::Cihaz::ac(veri_dizini("cihaz"))?.calistir(),
         Some("eslestir") => {
             let kod = args.get(1).filter(|k| !k.starts_with("--")).ok_or("Kanal kodu eksik: kilitx-pano eslestir PANO1:…")?;
-            let tarayici = match secenek(&args, "--tarayici").as_deref() {
-                None => None,
-                Some("evet" | "e" | "1" | "true") => Some(true),
-                Some("hayir" | "hayır" | "h" | "0" | "false") => Some(false),
-                Some(d) => return Err(format!("--tarayici evet ya da hayir olmalı: {d}")),
-            };
             let dizin = veri_dizini("cihaz");
-            let a = cihaz::eslestir(&dizin, kod, secenek(&args, "--ad"), secenek(&args, "--grup"), tarayici)?;
+            let a = cihaz::eslestir(&dizin, kod, secenek(&args, "--ad"), secenek(&args, "--grup"), tarayici_secenegi(&args)?)?;
             println!("Eşleştirildi: {} (kimlik {}), kanal {}", a.ad, a.id, a.kod.k);
             println!("Ayar: {}", cihaz::ayar_yolu(&dizin).display());
             if !a.kod.s.is_empty() {
@@ -97,6 +108,11 @@ fn calistir() -> Result<(), String> {
             if !a.kod.f.is_empty() {
                 println!("Firebase: {}", a.kod.f);
             }
+            Ok(())
+        }
+        Some("ayarla") => {
+            let a = cihaz::ayarla(&veri_dizini("cihaz"), secenek(&args, "--ad"), secenek(&args, "--grup"), tarayici_secenegi(&args)?)?;
+            println!("Ayarlandı: {} (grup {:?}, tam ekran {})", a.ad, a.grup, if a.tarayici { "evet" } else { "hayır" });
             Ok(())
         }
         Some("kurallar") => {
@@ -110,6 +126,16 @@ fn calistir() -> Result<(), String> {
             Ok(())
         }
         Some("tarayici" | "tarayıcı") => cihaz::tarayici(args.iter().any(|a| a == "--zorla")),
+        Some("durum") => {
+            eklenti::durum(&veri_dizini("cihaz"));
+            Ok(())
+        }
+        Some("kur") => eklenti::kur(&veri_dizini(""), args.iter().any(|a| a == "--sunucu")),
+        Some("kaldir" | "kaldır") => eklenti::kaldir(),
+        Some("imzala") => eklenti::imzala(std::path::Path::new(args.get(1).ok_or("imzalanacak dosya eksik")?)),
+        Some("imza-anahtari-uret") => {
+            eklenti::anahtar_uret(std::path::Path::new(args.get(1).ok_or("anahtar dosyasının yolu eksik")?))
+        }
         Some("surum" | "sürüm" | "--version" | "-V") => {
             println!("kilitx-pano {}", model::SURUM);
             Ok(())
