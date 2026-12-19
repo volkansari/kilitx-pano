@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KilitX Pano</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none;
+    font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", system-ui, sans-serif; color: #fff; }
+  .katman { position: fixed; inset: 0; opacity: 0; transition: opacity .8s ease; background: #000; }
+  .katman.gorunur { opacity: 1; }
+  .katman img, .katman video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .katman iframe, #adres iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  #adres { position: fixed; inset: 0; z-index: 20; display: none; background: #000; }
+  #karart { position: fixed; inset: 0; z-index: 40; background: #000; display: none; }
+  #bant { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: none; overflow: hidden;
+    background: rgba(180, 20, 30, .92); font-size: 4.2vh; font-weight: 600; padding: 1.6vh 0; white-space: nowrap; }
+  #bant span { display: inline-block; padding-left: 3vw; }
+  #bant.kayan span { padding-left: 100%; animation: kay var(--sure, 20s) linear infinite; }
+  @keyframes kay { to { transform: translateX(-100%); } }
+  #tam { position: fixed; inset: 0; z-index: 35; display: none; background: #0f2747; align-items: center;
+    justify-content: center; text-align: center; padding: 6vh 6vw; box-sizing: border-box; font-size: 7vh;
+    font-weight: 700; line-height: 1.25; white-space: pre-wrap; }
+  #bilgi { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; background: radial-gradient(circle at 50% 30%, #1c3b66, #071426); }
+  #bilgi h1 { font-size: 6vh; margin: 0 0 2vh; font-weight: 600; }
+  #bilgi .saat { font-size: 16vh; font-weight: 200; letter-spacing: .02em; }
+  #bilgi p { font-size: 2.6vh; opacity: .85; margin: 1vh 0; max-width: 80vw; }
+  #bilgi code { background: rgba(255,255,255,.12); padding: .2em .5em; border-radius: .3em; }
+  #durum { position: fixed; right: 1vw; bottom: 1vh; z-index: 50; font-size: 1.4vh; opacity: .55;
+    background: rgba(0,0,0,.5); padding: .3em .6em; border-radius: .4em; display: none; max-width: 60vw; }
+</style>
+</head>
+<body>
+<div id="sahne"></div>
+<div id="adres"></div>
+<div id="tam"></div>
+<div id="bant"><span></span></div>
+<div id="karart"></div>
+<div id="bilgi"><h1 id="baslik">KilitX Pano</h1><div class="saat" id="saat"></div><div id="aciklama"></div></div>
+<div id="durum"></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let veri = null, imza = "", sira = [], konum = -1, aktif = null, zamanlayici = null, yenileNo = null;
+let sonMesaj = "", sonAdres = null, ajanYok = 0;
+
+function iki(n) { return String(n).padStart(2, "0"); }
+function dakika(s) { const [h, m] = s.split(":").map(Number); return h * 60 + m; }
+/** "SS:DD" aralığında mı? Gece yarısını aşan aralıklar (19:00–07:00) desteklenir. */
+function saatAraliginda(bas, bit, t) {
+  if (!bas || !bit) return true;
+  const a = dakika(bas), b = dakika(bit), s = t.getHours() * 60 + t.getMinutes();
+  return a <= b ? (s >= a && s < b) : (s >= a || s < b);
+}
+function uygun(o, t) {
+  const ms = t.getTime();
+  if (o.baslangic && ms < o.baslangic) return false;
+  if (o.bitis && ms >= o.bitis) return false;
+  if (o.gunler && o.gunler.length) { const g = t.getDay() || 7; if (!o.gunler.includes(g)) return false; }
+  if (o.saat_bas && o.saat_bit && !saatAraliginda(o.saat_bas, o.saat_bit, t)) return false;
+  return true;
+}
+
+function bilgiGoster(baslik, html) {
+  $("baslik").textContent = baslik;
+  $("aciklama").innerHTML = html || "";
+  $("bilgi").style.display = "flex";
+}
+function bilgiGizle() { $("bilgi").style.display = "none"; }
+setInterval(() => { const t = new Date(); $("saat").textContent = iki(t.getHours()) + ":" + iki(t.getMinutes()); }, 1000);
+
+function kaldir(el) {
+  if (!el) return;
+  el.classList.remove("gorunur");
+  setTimeout(() => { const v = el.querySelector("video"); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } el.remove(); }, 900);
+}
+
+function sonraki() {
+  clearTimeout(zamanlayici);
+  const t = new Date();
+  const uygunlar = sira.filter((o) => uygun(o, t));
+  if (!uygunlar.length) {
+    kaldir(aktif); aktif = null;
+    bilgiGoster(veri && veri.ad || "KilitX Pano",
+      veri && veri.eksik ? "<p>İçerik iniyor… (" + veri.eksik + " dosya)</p>" : "<p>Gösterilecek içerik yok</p>");
+    zamanlayici = setTimeout(sonraki, 10000);
+    return;
+  }
+  bilgiGizle();
+  // Konumu kimliğe göre koru: liste güncellense de sıra kaldığı yerden sürer.
+  const simdiki = konum >= 0 && sira[konum] ? sira[konum].id : null;
+  let i = uygunlar.findIndex((o) => o.id === simdiki);
+  const o = uygunlar[(i + 1) % uygunlar.length];
+  konum = sira.indexOf(o);
+  oynat(o);
+}
+
+function oynat(o) {
+  const katman = document.createElement("div");
+  katman.className = "katman";
+  let bitti = false;
+  const devam = () => { if (!bitti) { bitti = true; sonraki(); } };
+  const sure = (o.sure || 0) * 1000;
+  if (o.tur === "resim") {
+    const img = new Image();
+    img.onload = () => goster();
+    img.onerror = () => setTimeout(devam, 500);
+    img.src = o.src;
+    katman.appendChild(img);
+    zamanlayici = setTimeout(devam, sure || 10000);
+  } else if (o.tur === "video") {
+    const v = document.createElement("video");
+    v.src = o.src; v.autoplay = true; v.playsInline = true; v.muted = !o.ses; v.preload = "auto";
+    v.onended = devam;
+    v.onerror = () => setTimeout(devam, 500);
+    v.oncanplay = () => goster();
+    katman.appendChild(v);
+    const oynat = v.play();
+    // Tarayıcı sesli otomatik oynatmaya izin vermezse sessiz dene.
+    if (oynat) oynat.catch(() => { v.muted = true; v.play().catch(() => setTimeout(devam, 500)); });
+    if (sure) zamanlayici = setTimeout(devam, sure);
+    else zamanlayici = setTimeout(devam, 6 * 3600 * 1000);
+  } else {
+    const f = document.createElement("iframe");
+    f.src = o.src;
+    f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+    f.setAttribute("allow", "autoplay; fullscreen");
+    f.setAttribute("referrerpolicy", "no-referrer");
+    katman.appendChild(f);
+    f.onload = () => goster();
+    setTimeout(goster, 3000);
+    zamanlayici = setTimeout(devam, sure || 30000);
+  }
+  $("sahne").appendChild(katman);
+  let gosterildi = false;
+  function goster() {
+    if (gosterildi || bitti) return;
+    gosterildi = true;
+    const eski = aktif;
+    aktif = katman;
+    requestAnimationFrame(() => katman.classList.add("gorunur"));
+    kaldir(eski);
+  }
+}
+
+function mesajGoster(m) {
+  const k = m ? JSON.stringify(m) : "";
+  if (k === sonMesaj) return;
+  sonMesaj = k;
+  $("bant").style.display = "none"; $("tam").style.display = "none";
+  if (!m) return;
+  if (m.tam) { $("tam").textContent = m.metin; $("tam").style.display = "flex"; return; }
+  const bant = $("bant"), span = bant.querySelector("span");
+  span.textContent = m.metin;
+  bant.classList.remove("kayan");
+  bant.style.display = "block";
+  if (span.scrollWidth > bant.clientWidth * 0.95) {
+    bant.style.setProperty("--sure", Math.max(12, m.metin.length / 6) + "s");
+    bant.classList.add("kayan");
+  }
+}
+
+function adresGoster(a) {
+  if (a === sonAdres) return;
+  sonAdres = a;
+  const kap = $("adres");
+  kap.innerHTML = "";
+  kap.style.display = a ? "block" : "none";
+  if (!a) return;
+  const f = document.createElement("iframe");
+  f.src = a;
+  f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  f.setAttribute("allow", "autoplay; fullscreen");
+  kap.appendChild(f);
+}
+
+async function yokla() {
+  let v;
+  try {
+    const r = await fetch("/api/oynat", { cache: "no-store" });
+    v = await r.json();
+    ajanYok = 0;
+  } catch (e) {
+    if (++ajanYok > 3) { $("durum").textContent = "KilitX Pano servisine ulaşılamıyor"; $("durum").style.display = "block"; }
+    return;
+  }
+  veri = v;
+  if (yenileNo !== null && v.yenile !== yenileNo) { location.reload(); return; }
+  yenileNo = v.yenile;
+  $("durum").textContent = v.durum || "";
+  $("durum").style.display = v.durum ? "block" : "none";
+
+  if (!v.eslesmis) {
+    kaldir(aktif); aktif = null; sira = [];
+    bilgiGoster(v.ad || "KilitX Pano",
+      "<p>Bu ekran henüz bir pano kanalına bağlı değil.</p>" +
+      "<p>Pano panelindeki <b>Cihaz kodu</b>nu kopyalayıp bu bilgisayarda çalıştırın:</p>" +
+      "<p><code>sudo kilitx-pano eslestir PANO1:…</code></p><p>IP: " + (v.ip || "") + "</p>");
+    return;
+  }
+  if (!v.yayin) {
+    kaldir(aktif); aktif = null; sira = [];
+    bilgiGoster(v.ad || "KilitX Pano", "<p>Yayın bekleniyor…</p>");
+    return;
+  }
+  const t = new Date();
+  const kapali = v.karart || (v.kapali_bas && v.kapali_bit && saatAraliginda(v.kapali_bas, v.kapali_bit, t));
+  $("karart").style.display = kapali ? "block" : "none";
+  mesajGoster(v.mesaj);
+  adresGoster(v.adres);
+
+  const yeni = JSON.stringify([v.liste, v.ogeler]);
+  if (yeni !== imza) {
+    imza = yeni;
+    const simdiki = konum >= 0 && sira[konum] ? sira[konum] : null;
+    sira = v.ogeler || [];
+    // Gösterilen öğe hâlâ listede ve değişmediyse yarıda kesilmez.
+    const ayni = simdiki && sira.find((o) => o.id === simdiki.id && o.src === simdiki.src);
+    if (ayni) konum = sira.indexOf(ayni);
+    else { konum = -1; sonraki(); }
+  } else if (!aktif && $("bilgi").style.display !== "none" && sira.some((o) => uygun(o, t))) {
+    sonraki();
+  }
+}
+
+yokla();
+setInterval(yokla, 3000);
+</script>
+</body>
+</html>

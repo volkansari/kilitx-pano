@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KilitX Pano</title>
+<style>
+  :root { --mavi: #1f5fbf; --koyu: #142a4a; --gri: #f2f4f8; --cizgi: #d8dde6; --kirmizi: #c0392b; --yesil: #1e8449; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 "Segoe UI", "Noto Sans", system-ui, sans-serif; color: #1b2430; background: var(--gri); }
+  header { background: var(--koyu); color: #fff; display: flex; align-items: center; gap: 16px; padding: 10px 20px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header nav { display: flex; gap: 4px; flex: 1; }
+  header nav button { background: transparent; color: #cfe0ff; border: 0; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  header nav button.secili { background: rgba(255,255,255,.14); color: #fff; }
+  #yayinKutu { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  main { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+  .kart { background: #fff; border: 1px solid var(--cizgi); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .kart h2 { font-size: 16px; margin: 0 0 12px; }
+  button, .dugme { background: var(--mavi); color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  button.ikincil { background: #e6ebf3; color: #1b2430; }
+  button.tehlike { background: var(--kirmizi); }
+  button.kucuk { padding: 3px 8px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--cizgi); border-radius: 6px; background: #fff; }
+  input[type=number] { width: 80px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #edf0f5; vertical-align: middle; }
+  th { font-weight: 600; color: #5a6778; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .izgara { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+  .listeler div { padding: 8px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; }
+  .listeler div.secili { background: #e3ecfb; font-weight: 600; }
+  .satir { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .kucukresim { width: 72px; height: 42px; object-fit: cover; border-radius: 4px; background: #222; display: block; }
+  .rozet { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; background: #e6ebf3; color: #344; }
+  .rozet.yesil { background: #d5f0de; color: var(--yesil); }
+  .rozet.kirmizi { background: #f8dcd8; color: var(--kirmizi); }
+  .rozet.sari { background: #fbefc9; color: #8a6100; }
+  .soluk { color: #6b7686; font-size: 12px; }
+  .uyari { background: #fff6dd; border: 1px solid #f0d78c; padding: 8px 12px; border-radius: 6px; margin: 8px 0; }
+  .zaman { background: #f7f9fc; border: 1px dashed var(--cizgi); border-radius: 6px; padding: 8px; margin-top: 6px; }
+  #birak { border: 2px dashed var(--cizgi); border-radius: 10px; padding: 26px; text-align: center; color: #6b7686; }
+  #birak.ustunde { border-color: var(--mavi); background: #eef4ff; }
+  #giris { max-width: 360px; margin: 12vh auto; }
+  #bildiri { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1b2430; color: #fff; padding: 10px 16px; border-radius: 8px; display: none; z-index: 10; max-width: 80vw; }
+  #bildiri.hata { background: var(--kirmizi); }
+  textarea.kod { width: 100%; height: 84px; font-family: Consolas, monospace; font-size: 12px; }
+  .gizli { display: none !important; }
+  @media (max-width: 800px) { .izgara { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<div id="giris" class="kart gizli">
+  <h2>KilitX Pano</h2>
+  <p id="girisMetni" class="soluk">Yönetim şifresi</p>
+  <div class="satir"><input id="sifre" type="password" style="flex:1" autofocus><button id="girisDugme">Giriş</button></div>
+</div>
+
+<div id="uygulama" class="gizli">
+<header>
+  <h1>📺 KilitX Pano</h1>
+  <nav>
+    <button data-sekme="listeler" class="secili">Oynatma listeleri</button>
+    <button data-sekme="dosyalar">Dosyalar</button>
+    <button data-sekme="ekranlar">Ekranlar</button>
+    <button data-sekme="anlik">Anlık</button>
+    <button data-sekme="ayarlar">Ayarlar</button>
+  </nav>
+  <div id="yayinKutu"><span id="yayinDurum"></span><button id="yayinla">🚀 Yayınla</button></div>
+</header>
+<main>
+
+<section id="s-listeler">
+  <div class="izgara">
+    <div class="kart">
+      <h2>Listeler</h2>
+      <div class="listeler" id="listeAdlari"></div>
+      <div class="satir"><button class="ikincil" id="listeEkle">➕ Yeni liste</button></div>
+    </div>
+    <div class="kart">
+      <div class="satir" style="justify-content:space-between">
+        <input id="listeAdi" style="font-weight:600;font-size:15px;flex:1">
+        <button class="tehlike kucuk" id="listeSil">Listeyi sil</button>
+      </div>
+      <table><thead><tr><th></th><th>Öğe</th><th>Süre (sn)</th><th>Zaman</th><th></th></tr></thead><tbody id="ogeler"></tbody></table>
+      <div class="satir" style="margin-top:12px">
+        <select id="eklenecekDosya" style="flex:1"></select><button id="dosyaEkle">Dosya ekle</button>
+      </div>
+      <div class="satir">
+        <input id="eklenecekAdres" placeholder="https://… (web sayfası; internet gerekir)" style="flex:1"><button id="adresEkle">Web adresi ekle</button>
+      </div>
+      <p class="soluk">Resim ve HTML paketleri belirtilen süre kadar, videolar süre 0 ise sonuna kadar gösterilir. Bir sitenin kendi
+        sayfasında gösterilmeyi engellediği (X-Frame-Options) adresler açılmaz; bunun yerine HTML paketi kullanın.</p>
+    </div>
+  </div>
+</section>
+
+<section id="s-dosyalar" class="gizli">
+  <div class="kart">
+    <h2>Dosya yükle</h2>
+    <div id="birak">Dosyaları buraya sürükleyin ya da <label class="dugme">seçin<input type="file" id="dosyaSec" multiple class="gizli"></label><br>
+      <span class="soluk">Resim (PNG, JPG, GIF, WEBP, SVG) · Video (MP4, WEBM) · HTML uygulaması (kökünde index.html olan ZIP)</span></div>
+    <div id="yuklemeler"></div>
+  </div>
+  <div class="kart">
+    <h2>Kütüphane</h2>
+    <table><thead><tr><th></th><th>Ad</th><th>Tür</th><th>Boyut</th><th>Firebase</th><th></th></tr></thead><tbody id="dosyaTablo"></tbody></table>
+  </div>
+</section>
+
+<section id="s-ekranlar" class="gizli">
+  <div class="kart">
+    <h2>Ekranlar</h2>
+    <table><thead><tr><th>Ad</th><th>Grup</th><th>Durum</th><th>İçerik</th><th>Bağlantı</th><th>Sürüm</th><th></th></tr></thead><tbody id="cihazTablo"></tbody></table>
+    <p class="soluk">Yeni ekran eklemek için <b>Ayarlar → Cihaz kodu</b>nu kullanın. Gruba yapılan atamalar yayınlanınca geçerli olur.</p>
+  </div>
+  <div class="kart">
+    <h2>Gruplar</h2>
+    <table><thead><tr><th>Grup</th><th>Oynatma listesi</th><th></th></tr></thead><tbody id="grupTablo"></tbody></table>
+    <div class="satir"><input id="yeniGrup" placeholder="ör. koridor, kantin, 10-A"><button class="ikincil" id="grupEkle">➕ Grup ekle</button></div>
+    <div class="satir">Gruba atanmamış ekranlar: <select id="varsayilan"></select></div>
+  </div>
+  <div class="kart">
+    <h2>Ekranın kapalı olduğu saatler</h2>
+    <div class="satir"><input type="time" id="kapaliBas"> – <input type="time" id="kapaliBit"><button class="ikincil kucuk" id="kapaliTemizle">Hep açık</button></div>
+    <p class="soluk">Bu saatlerde ekran siyah kalır (ör. 19:00 – 07:30). Ekranın kendisini kapatmaz; TV'nin uyku ayarıyla birlikte kullanın.</p>
+  </div>
+</section>
+
+<section id="s-anlik" class="gizli">
+  <div class="kart">
+    <h2>Anlık komut</h2>
+    <div class="satir">Hedef: <select id="hedef"></select></div>
+    <p class="soluk">Komutlar yayını değiştirmez; yerel ağdaki ekranlarda birkaç saniye, Firebase'deki ekranlarda anında uygulanır.</p>
+  </div>
+  <div class="kart">
+    <h2>Mesaj</h2>
+    <textarea id="mesaj" rows="3" style="width:100%" placeholder="ör. Yangın tatbikatı 10:30'da başlayacaktır."></textarea>
+    <div class="satir"><label><input type="checkbox" id="mesajTam"> Tam ekran</label>
+      Süre <input type="number" id="mesajSure" value="300" min="0"> sn <span class="soluk">(0: kaldırılana kadar)</span>
+      <button id="mesajGonder">Gönder</button></div>
+  </div>
+  <div class="kart">
+    <h2>Diğer</h2>
+    <div class="satir">Web adresi göster: <input id="anlikAdres" placeholder="https://…" style="flex:1"> <input type="number" id="adresSure" value="120"> sn <button id="adresGonder">Göster</button></div>
+    <div class="satir">Listeye geç: <select id="anlikListe"></select> <input type="number" id="listeSure" value="0"> sn <span class="soluk">(0: sonraki yayına kadar)</span> <button id="listeGonder">Geç</button></div>
+    <div class="satir">Ekranı karart: <input type="number" id="karartSure" value="0"> sn <button id="karartGonder">Karart</button></div>
+    <div class="satir"><button class="ikincil" id="yenileGonder">🔄 Oynatıcıyı yenile</button><button class="ikincil" id="normalGonder">↩ Normale dön (mesaj, adres, liste, karartmayı kaldır)</button></div>
+  </div>
+</section>
+
+<section id="s-ayarlar" class="gizli">
+  <div class="kart">
+    <h2>Cihaz kodu</h2>
+    <p>Ekran bilgisayarında bir kez çalıştırın (Linux'ta <code>sudo</code> ile; Windows'ta kurulum betiği sorar):</p>
+    <textarea class="kod" id="kod" readonly></textarea>
+    <div class="satir"><button id="kodKopyala">📋 Komutu kopyala</button>
+      <span class="soluk">Kod kanal anahtarını içerir: yalnızca ekranları kuranlarla paylaşın.</span></div>
+  </div>
+  <div class="kart">
+    <h2>Bağlantı</h2>
+    <div class="satir" style="width:100%">Yerel ağ adresi <input id="sunucuAdresi" style="flex:1" placeholder="http://10.0.0.5:7890"></div>
+    <p class="soluk">Ekranlar içeriği bu adresten indirir. Değiştirirseniz cihaz kodu da değişir; ekranları yeniden eşleştirin.</p>
+    <div class="satir" style="width:100%">Firebase Realtime Database <input id="firebase" style="flex:1" placeholder="okulunuz-default-rtdb.europe-west1.firebasedatabase.app (boş: yalnızca yerel ağ)"></div>
+    <div class="satir">Firebase'e yüklenecek en büyük dosya <input type="number" id="bulutSiniri" min="0" max="500"> MB
+      <span class="soluk">Daha büyük dosyalar yalnızca yerel ağdan iner.</span></div>
+    <p class="soluk">KilitX'in mobil bulutunda kullandığınız veritabanı olabilir. Veritabanı kurallarına <code>pano</code> bölümünü eklemeyi unutmayın
+      (depodaki <code>bulut/README.md</code>). İçerik ve komutlar Firebase'e şifreli ve imzalı gider.</p>
+    <div id="bulutDurum" class="soluk"></div>
+  </div>
+  <div class="kart">
+    <h2>Şifre</h2>
+    <div class="satir"><input type="password" id="yeniSifre" placeholder="Yeni şifre (boş: değişmez)"></div>
+  </div>
+  <div class="satir"><button id="ayarKaydet">Ayarları kaydet</button><button class="ikincil" id="cikis">Çıkış</button><span class="soluk" id="surumBilgi"></span></div>
+</section>
+
+</main>
+</div>
+<div id="bildiri"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let D = null, T = null, seciliListe = null, kaydetZamani = null, acikZaman = null;
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function bildir(m, hata) { const b = $("bildiri"); b.textContent = m; b.className = hata ? "hata" : ""; b.style.display = "block"; clearTimeout(b._t); b._t = setTimeout(() => b.style.display = "none", hata ? 6000 : 2500); }
+function boyut(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+function kimlik() { const b = new Uint8Array(16); crypto.getRandomValues(b); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function turu(mime) { return mime.startsWith("image/") ? "resim" : mime.startsWith("video/") ? "video" : "paket"; }
+const TUR_ADI = { resim: "🖼 Resim", video: "🎬 Video", paket: "🧩 HTML", adres: "🌐 Web" };
+
+async function istek(yontem, yol, govde) {
+  const r = await fetch(yol, { method: yontem, headers: { "X-Pano-Panel": "1", "Content-Type": "application/json" }, body: govde === undefined ? undefined : JSON.stringify(govde) });
+  if (r.status === 401) { girisGoster(); throw new Error("giriş gerekli"); }
+  const metin = await r.text();
+  if (!r.ok) throw new Error(metin || r.statusText);
+  try { return JSON.parse(metin); } catch { return metin; }
+}
+
+function girisGoster() { $("uygulama").classList.add("gizli"); $("giris").classList.remove("gizli"); }
+$("girisDugme").onclick = async () => {
+  const r = await fetch("/api/giris", { method: "POST", body: JSON.stringify({ sifre: $("sifre").value }) });
+  if (!r.ok) { bildir(await r.text(), true); return; }
+  $("sifre").value = "";
+  yukle();
+};
+$("sifre").onkeydown = (e) => { if (e.key === "Enter") $("girisDugme").click(); };
+
+async function yukle() {
+  try { D = await istek("GET", "/api/durum"); } catch (e) { return; }
+  $("giris").classList.add("gizli"); $("uygulama").classList.remove("gizli");
+  if (!T || !kaydetZamani) T = D.taslak;
+  if (!seciliListe || !T.listeler.find((l) => l.id === seciliListe)) seciliListe = T.listeler[0]?.id;
+  ciz();
+}
+
+function taslakDegisti() {
+  ciz();
+  clearTimeout(kaydetZamani);
+  kaydetZamani = setTimeout(async () => {
+    try { await istek("PUT", "/api/taslak", T); kaydetZamani = null; D = await istek("GET", "/api/durum"); yayinDurumu(); }
+    catch (e) { kaydetZamani = null; bildir(e.message, true); }
+  }, 500);
+}
+
+function yayinDurumu() {
+  const d = !D.yayin ? "Henüz yayın yok" : D.degisti || kaydetZamani ? "⚠ Yayınlanmamış değişiklik var" : "✓ Yayında";
+  $("yayinDurum").textContent = d;
+}
+
+$("yayinla").onclick = async () => {
+  try {
+    if (kaydetZamani) { clearTimeout(kaydetZamani); await istek("PUT", "/api/taslak", T); kaydetZamani = null; }
+    await istek("POST", "/api/yayinla"); bildir("Yayınlandı; ekranlar güncelleniyor"); yukle();
+  } catch (e) { bildir(e.message, true); }
+};
+
+document.querySelectorAll("header nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("header nav button").forEach((x) => x.classList.toggle("secili", x === b));
+  document.querySelectorAll("main > section").forEach((s) => s.classList.toggle("gizli", s.id !== "s-" + b.dataset.sekme));
+});
+
+function ciz() { yayinDurumu(); listeleriCiz(); dosyalariCiz(); ekranlariCiz(); anlikCiz(); ayarlariCiz(); }
+
+// ---------------------------------------------------------------- Listeler
+function liste() { return T.listeler.find((l) => l.id === seciliListe); }
+function listeSecenekleri(secili, bos) {
+  return (bos ? `<option value="">${esc(bos)}</option>` : "") + T.listeler.map((l) => `<option value="${l.id}" ${l.id === secili ? "selected" : ""}>${esc(l.ad)}</option>`).join("");
+}
+function onizlemeAdresi(o) { return o.tur === "paket" ? `/onizle/${o.dosya}/` : o.tur === "adres" ? o.adres : `/dosya/${o.dosya}`; }
+
+function listeleriCiz() {
+  $("listeAdlari").innerHTML = T.listeler.map((l) => `<div data-id="${l.id}" class="${l.id === seciliListe ? "secili" : ""}"><span>${esc(l.ad)}</span><span class="soluk">${l.ogeler.length}</span></div>`).join("");
+  $("listeAdlari").querySelectorAll("div").forEach((d) => d.onclick = () => { seciliListe = d.dataset.id; acikZaman = null; listeleriCiz(); });
+  const l = liste();
+  if (!l) return;
+  if (document.activeElement !== $("listeAdi")) $("listeAdi").value = l.ad;
+  const dosyalar = Object.entries(D.dosyalar).sort((a, b) => a[1].ad.localeCompare(b[1].ad, "tr"));
+  $("eklenecekDosya").innerHTML = dosyalar.length ? dosyalar.map(([s, b]) => `<option value="${s}">${TUR_ADI[turu(b.tur)]} · ${esc(b.ad)}</option>`).join("") : `<option value="">Önce Dosyalar sekmesinden yükleyin</option>`;
+  const tb = $("ogeler");
+  tb.innerHTML = l.ogeler.map((o, i) => {
+    const kucuk = o.tur === "resim" ? `<img class="kucukresim" src="/dosya/${o.dosya}">` : o.tur === "video" ? `<video class="kucukresim" src="/dosya/${o.dosya}#t=1" preload="metadata" muted></video>` : `<div class="kucukresim" style="display:flex;align-items:center;justify-content:center;color:#fff">${o.tur === "paket" ? "🧩" : "🌐"}</div>`;
+    const zamanVar = o.baslangic || o.bitis || (o.gunler && o.gunler.length) || o.saat_bas;
+    return `<tr data-i="${i}"><td>${kucuk}</td>
+      <td><b>${esc(o.ad)}</b><br><span class="soluk">${TUR_ADI[o.tur]}</span> <a class="soluk" href="${esc(onizlemeAdresi(o))}" target="_blank" rel="noopener">önizle</a>
+        ${o.tur === "video" ? `<label class="soluk"><input type="checkbox" data-a="ses" ${o.ses ? "checked" : ""}> ses</label>` : ""}</td>
+      <td><input type="number" min="0" max="86400" data-a="sure" value="${o.sure}"></td>
+      <td><button class="ikincil kucuk" data-a="zaman">${zamanVar ? "🕑 Zamanlı" : "Her zaman"}</button></td>
+      <td style="white-space:nowrap"><button class="ikincil kucuk" data-a="yukari">▲</button><button class="ikincil kucuk" data-a="asagi">▼</button><button class="tehlike kucuk" data-a="sil">✕</button></td></tr>
+      ${acikZaman === o.id ? `<tr><td></td><td colspan="4">${zamanFormu(o)}</td></tr>` : ""}`;
+  }).join("") || `<tr><td colspan="5" class="soluk">Liste boş. Aşağıdan dosya ya da web adresi ekleyin.</td></tr>`;
+  tb.querySelectorAll("tr[data-i]").forEach((tr) => {
+    const i = +tr.dataset.i, o = l.ogeler[i];
+    tr.querySelectorAll("[data-a]").forEach((el) => {
+      const a = el.dataset.a;
+      if (a === "sure") el.onchange = () => { o.sure = Math.max(0, +el.value || 0); taslakDegisti(); };
+      else if (a === "ses") el.onchange = () => { o.ses = el.checked; taslakDegisti(); };
+      else el.onclick = () => {
+        if (a === "sil") l.ogeler.splice(i, 1);
+        if (a === "yukari" && i > 0) [l.ogeler[i - 1], l.ogeler[i]] = [l.ogeler[i], l.ogeler[i - 1]];
+        if (a === "asagi" && i < l.ogeler.length - 1) [l.ogeler[i + 1], l.ogeler[i]] = [l.ogeler[i], l.ogeler[i + 1]];
+        if (a === "zaman") { acikZaman = acikZaman === o.id ? null : o.id; listeleriCiz(); return; }
+        taslakDegisti();
+      };
+    });
+  });
+  tb.querySelectorAll(".zaman").forEach(zamanFormunuBagla);
+}
+
+function tarihGirdisi(ms) { if (!ms) return ""; const t = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return t.toISOString().slice(0, 16); }
+function zamanFormu(o) {
+  const gunler = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+  return `<div class="zaman" data-id="${o.id}">
+    <div class="satir">Tarih: <input type="datetime-local" data-z="baslangic" value="${tarihGirdisi(o.baslangic)}"> – <input type="datetime-local" data-z="bitis" value="${tarihGirdisi(o.bitis)}"></div>
+    <div class="satir">Günler: ${gunler.map((g, i) => `<label><input type="checkbox" data-gun="${i + 1}" ${o.gunler.includes(i + 1) ? "checked" : ""}> ${g}</label>`).join(" ")} <span class="soluk">(hiçbiri: her gün)</span></div>
+    <div class="satir">Saat: <input type="time" data-z="saat_bas" value="${o.saat_bas}"> – <input type="time" data-z="saat_bit" value="${o.saat_bit}"> <button class="ikincil kucuk" data-z="temizle">Her zaman göster</button></div></div>`;
+}
+function zamanFormunuBagla(kap) {
+  const o = liste().ogeler.find((x) => x.id === kap.dataset.id);
+  kap.querySelectorAll("[data-z]").forEach((el) => {
+    const z = el.dataset.z;
+    if (z === "temizle") el.onclick = () => { o.baslangic = o.bitis = null; o.gunler = []; o.saat_bas = o.saat_bit = ""; taslakDegisti(); };
+    else el.onchange = () => {
+      if (z === "baslangic" || z === "bitis") o[z] = el.value ? new Date(el.value).getTime() : null;
+      else o[z] = el.value;
+      taslakDegisti();
+    };
+  });
+  kap.querySelectorAll("[data-gun]").forEach((el) => el.onchange = () => {
+    o.gunler = [...kap.querySelectorAll("[data-gun]:checked")].map((x) => +x.dataset.gun);
+    taslakDegisti();
+  });
+}
+
+function yeniOge(tur, ad, dosya, adres, sure) {
+  return { id: kimlik(), tur, ad, dosya, adres, sure, ses: false, baslangic: null, bitis: null, gunler: [], saat_bas: "", saat_bit: "" };
+}
+$("listeAdi").oninput = () => { liste().ad = $("listeAdi").value; taslakDegisti(); };
+$("listeEkle").onclick = () => { const l = { id: kimlik(), ad: "Yeni liste", ogeler: [] }; T.listeler.push(l); seciliListe = l.id; taslakDegisti(); };
+$("listeSil").onclick = () => {
+  const l = liste(); if (!l || !confirm(`"${l.ad}" listesi silinsin mi?`)) return;
+  T.listeler = T.listeler.filter((x) => x !== l);
+  for (const g in T.gruplar) if (T.gruplar[g] === l.id) T.gruplar[g] = "";
+  if (T.varsayilan === l.id) T.varsayilan = T.listeler[0]?.id || "";
+  seciliListe = T.listeler[0]?.id; taslakDegisti();
+};
+$("dosyaEkle").onclick = () => {
+  const s = $("eklenecekDosya").value, b = D.dosyalar[s]; if (!b) return;
+  const t = turu(b.tur);
+  liste().ogeler.push(yeniOge(t, b.ad, s, "", t === "video" ? 0 : t === "paket" ? 30 : 10));
+  taslakDegisti();
+};
+$("adresEkle").onclick = () => {
+  const a = $("eklenecekAdres").value.trim();
+  if (!/^https?:\/\/\S+$/.test(a)) { bildir("Adres http:// ya da https:// ile başlamalı", true); return; }
+  let ad = a; try { ad = new URL(a).host; } catch {}
+  liste().ogeler.push(yeniOge("adres", ad, "", a, 30)); $("eklenecekAdres").value = ""; taslakDegisti();
+};
+
+// ---------------------------------------------------------------- Dosyalar
+function dosyalariCiz() {
+  const kullanim = {};
+  T.listeler.forEach((l) => l.ogeler.forEach((o) => { if (o.dosya) (kullanim[o.dosya] ||= new Set()).add(l.ad); }));
+  const sinir = (D.ayarlar.bulut_siniri_mb || 0) * 1048576;
+  $("dosyaTablo").innerHTML = Object.entries(D.dosyalar).sort((a, b) => a[1].ad.localeCompare(b[1].ad, "tr")).map(([s, b]) => {
+    const t = turu(b.tur);
+    const kucuk = t === "resim" ? `<img class="kucukresim" src="/dosya/${s}">` : t === "video" ? `<video class="kucukresim" src="/dosya/${s}#t=1" preload="metadata" muted></video>` : `<div class="kucukresim" style="display:flex;align-items:center;justify-content:center;color:#fff">🧩</div>`;
+    const bulut = !D.ayarlar.firebase ? "" : D.bulutta.includes(s) ? `<span class="rozet yesil">yüklendi</span>` : b.boyut > sinir ? `<span class="rozet">yalnızca yerel ağ</span>` : kullanim[s] ? `<span class="rozet sari">yayınlanınca</span>` : "";
+    return `<tr><td>${kucuk}</td><td><a href="${t === "paket" ? `/onizle/${s}/` : `/dosya/${s}`}" target="_blank" rel="noopener">${esc(b.ad)}</a><br><span class="soluk">${kullanim[s] ? "Listeler: " + esc([...kullanim[s]].join(", ")) : "Kullanılmıyor"}</span></td>
+      <td>${TUR_ADI[t]}</td><td>${boyut(b.boyut)}</td><td>${bulut}</td><td><button class="tehlike kucuk" data-sil="${s}">Sil</button></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="soluk">Henüz dosya yok.</td></tr>`;
+  $("dosyaTablo").querySelectorAll("[data-sil]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Dosya silinsin mi?")) return;
+    try { await istek("DELETE", "/api/dosya/" + b.dataset.sil); yukle(); } catch (e) { bildir(e.message, true); }
+  });
+}
+
+function dosyaYukle(f) {
+  const satir = document.createElement("div"); satir.className = "satir";
+  satir.innerHTML = `<span style="flex:1">${esc(f.name)}</span><progress max="100" value="0"></progress>`;
+  $("yuklemeler").appendChild(satir);
+  return new Promise((bitti) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", "/api/dosya?ad=" + encodeURIComponent(f.name));
+    x.setRequestHeader("X-Pano-Panel", "1");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) satir.querySelector("progress").value = e.loaded / e.total * 100; };
+    x.onload = () => {
+      if (x.status === 200) { satir.remove(); }
+      else { satir.innerHTML = `<span class="rozet kirmizi">${esc(f.name)}: ${esc(x.responseText)}</span>`; setTimeout(() => satir.remove(), 8000); }
+      bitti();
+    };
+    x.onerror = () => { satir.innerHTML = `<span class="rozet kirmizi">${esc(f.name)}: bağlantı hatası</span>`; bitti(); };
+    x.send(f);
+  });
+}
+async function dosyalariYukle(liste) { for (const f of liste) await dosyaYukle(f); yukle(); }
+$("dosyaSec").onchange = (e) => { dosyalariYukle([...e.target.files]); e.target.value = ""; };
+const birak = $("birak");
+birak.ondragover = (e) => { e.preventDefault(); birak.classList.add("ustunde"); };
+birak.ondragleave = () => birak.classList.remove("ustunde");
+birak.ondrop = (e) => { e.preventDefault(); birak.classList.remove("ustunde"); dosyalariYukle([...e.dataTransfer.files]); };
+
+// ---------------------------------------------------------------- Ekranlar
+function gruplar() {
+  const s = new Set(Object.keys(T.gruplar));
+  Object.values(T.cihazlar).forEach((g) => g && s.add(g));
+  Object.values(D.cihazlar).forEach((c) => c.grup && s.add(c.grup));
+  return [...s].sort((a, b) => a.localeCompare(b, "tr"));
+}
+function sure(ms) { const s = Math.round(ms / 1000); return s < 90 ? s + " sn" : s < 5400 ? Math.round(s / 60) + " dk" : s < 172800 ? Math.round(s / 3600) + " sa" : Math.round(s / 86400) + " gün"; }
+
+function ekranlariCiz() {
+  const g = gruplar();
+  $("cihazTablo").innerHTML = Object.values(D.cihazlar).sort((a, b) => a.ad.localeCompare(b.ad, "tr")).map((c) => {
+    const fark = D.simdi - c.zaman;
+    const cevrim = fark < (c.kaynak === "bulut" ? 7 * 60000 : 3 * 60000);
+    const atanan = T.cihazlar[c.id] || "";
+    const icerik = !D.yayin ? "" : c.yayin === D.yayin ? (c.eksik ? `<span class="rozet sari">${c.eksik} dosya iniyor</span>` : `<span class="rozet yesil">güncel</span>`) : `<span class="rozet sari">eski yayın</span>`;
+    return `<tr><td><b>${esc(c.ad)}</b><br><span class="soluk">${esc(c.isletim)} · ${esc(c.ip)}</span></td>
+      <td><select data-cihaz="${c.id}"><option value="">${c.grup && !atanan ? "(kendi: " + esc(c.grup) + ")" : "(yok)"}</option>${g.map((x) => `<option ${x === atanan ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></td>
+      <td>${cevrim ? `<span class="rozet yesil">çevrimiçi</span>` : `<span class="rozet kirmizi">${sure(fark)} önce</span>`}${c.hata ? `<br><span class="soluk" title="${esc(c.hata)}">⚠ ${esc(c.hata.slice(0, 60))}</span>` : ""}</td>
+      <td>${icerik}<br><span class="soluk">${esc(T.listeler.find((l) => l.id === c.liste)?.ad || "")}</span></td>
+      <td>${c.kaynak === "bulut" ? "☁ Firebase" : "🖧 Yerel ağ"}</td><td>${esc(c.surum)}</td>
+      <td><button class="ikincil kucuk" data-unut="${c.id}">Kaldır</button></td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="soluk">Henüz ekran bağlanmadı.</td></tr>`;
+  $("cihazTablo").querySelectorAll("[data-cihaz]").forEach((s) => s.onchange = () => { T.cihazlar[s.dataset.cihaz] = s.value; taslakDegisti(); });
+  $("cihazTablo").querySelectorAll("[data-unut]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Ekran listeden kaldırılsın mı? (Cihaz eşleşmesi bozulmaz; tekrar bildirim gönderirse yeniden görünür.)")) return;
+    delete T.cihazlar[b.dataset.unut];
+    try { await istek("DELETE", "/api/cihaz/" + b.dataset.unut); yukle(); } catch (e) { bildir(e.message, true); }
+  });
+  $("grupTablo").innerHTML = g.map((x) => `<tr><td>${esc(x)}</td><td><select data-grup="${esc(x)}">${listeSecenekleri(T.gruplar[x] || "", "(gruba atanmamış ekranların listesi)")}</select></td>
+    <td><button class="ikincil kucuk" data-grupsil="${esc(x)}">Sil</button></td></tr>`).join("") || `<tr><td colspan="3" class="soluk">Grup yok: tüm ekranlar aynı listeyi gösterir.</td></tr>`;
+  $("grupTablo").querySelectorAll("[data-grup]").forEach((s) => s.onchange = () => { T.gruplar[s.dataset.grup] = s.value; taslakDegisti(); });
+  $("grupTablo").querySelectorAll("[data-grupsil]").forEach((b) => b.onclick = () => {
+    const x = b.dataset.grupsil; delete T.gruplar[x];
+    for (const c in T.cihazlar) if (T.cihazlar[c] === x) T.cihazlar[c] = "";
+    taslakDegisti();
+  });
+  $("varsayilan").innerHTML = listeSecenekleri(T.varsayilan);
+  $("kapaliBas").value = T.kapali_bas; $("kapaliBit").value = T.kapali_bit;
+}
+$("grupEkle").onclick = () => { const g = $("yeniGrup").value.trim(); if (!g) return; T.gruplar[g] = T.gruplar[g] || ""; $("yeniGrup").value = ""; taslakDegisti(); };
+$("varsayilan").onchange = () => { T.varsayilan = $("varsayilan").value; taslakDegisti(); };
+$("kapaliBas").onchange = $("kapaliBit").onchange = () => {
+  T.kapali_bas = $("kapaliBas").value; T.kapali_bit = $("kapaliBit").value;
+  if (!!T.kapali_bas !== !!T.kapali_bit) return; taslakDegisti();
+};
+$("kapaliTemizle").onclick = () => { T.kapali_bas = T.kapali_bit = ""; taslakDegisti(); };
+
+// ---------------------------------------------------------------- Anlık
+function anlikCiz() {
+  const h = $("hedef"), onceki = h.value;
+  h.innerHTML = `<option value='{"t":"hepsi"}'>Tüm ekranlar</option>` +
+    gruplar().map((g) => `<option value='${esc(JSON.stringify({ t: "grup", d: g }))}'>Grup: ${esc(g)}</option>`).join("") +
+    Object.values(D.cihazlar).map((c) => `<option value='${esc(JSON.stringify({ t: "cihaz", d: c.id }))}'>Ekran: ${esc(c.ad)}</option>`).join("");
+  if (onceki) h.value = onceki;
+  if (!h.value) h.selectedIndex = 0;
+  $("anlikListe").innerHTML = listeSecenekleri("");
+}
+async function komut(is) {
+  try { await istek("POST", "/api/komut", { hedef: JSON.parse($("hedef").value), is }); bildir("Gönderildi"); }
+  catch (e) { bildir(e.message, true); }
+}
+$("mesajGonder").onclick = () => { const m = $("mesaj").value.trim(); if (m) komut({ t: "mesaj", metin: m, tam: $("mesajTam").checked, sure: +$("mesajSure").value || 0 }); };
+$("adresGonder").onclick = () => komut({ t: "adres", adres: $("anlikAdres").value.trim(), sure: +$("adresSure").value || 0 });
+$("listeGonder").onclick = () => komut({ t: "liste", liste: $("anlikListe").value, sure: +$("listeSure").value || 0 });
+$("karartGonder").onclick = () => komut({ t: "karart", sure: +$("karartSure").value || 0 });
+$("yenileGonder").onclick = () => komut({ t: "yenile" });
+$("normalGonder").onclick = () => komut({ t: "normal" });
+
+// ---------------------------------------------------------------- Ayarlar
+function ayarlariCiz() {
+  const k = D.kod;
+  $("kod").value = `Linux:   sudo kilitx-pano eslestir '${k}' --ad EKRAN-ADI\nWindows: kilitx-pano.exe eslestir "${k}" --ad EKRAN-ADI   (yönetici olarak)`;
+  const a = D.ayarlar;
+  for (const [id, v] of [["sunucuAdresi", a.sunucu_adresi], ["firebase", a.firebase], ["bulutSiniri", a.bulut_siniri_mb]]) if (document.activeElement !== $(id)) $(id).value = v;
+  $("bulutDurum").textContent = a.firebase ? "Firebase: " + (D.bulut || "bekleniyor…") : "";
+  $("surumBilgi").textContent = "KilitX Pano " + D.surum + " · kanal " + D.kanal;
+}
+$("kodKopyala").onclick = () => { navigator.clipboard.writeText($("kod").value).then(() => bildir("Kopyalandı"), () => { $("kod").select(); document.execCommand("copy"); bildir("Kopyalandı"); }); };
+$("ayarKaydet").onclick = async () => {
+  try {
+    await istek("PUT", "/api/ayarlar", { sunucu_adresi: $("sunucuAdresi").value, firebase: $("firebase").value, bulut_siniri_mb: +$("bulutSiniri").value || 0, yeni_sifre: $("yeniSifre").value });
+    $("yeniSifre").value = ""; bildir("Kaydedildi"); yukle();
+  } catch (e) { bildir(e.message, true); }
+};
+$("cikis").onclick = async () => { await istek("POST", "/api/cikis").catch(() => {}); location.reload(); };
+
+(async () => {
+  const r = await fetch("/api/durum");
+  if (r.status === 401) {
+    girisGoster();
+    // İlk kurulumda şifre yoksa giriş şifreyi belirler.
+    $("girisMetni").textContent = "Yönetim şifresi (ilk girişte burada yazdığınız şifre belirlenir)";
+    return;
+  }
+  yukle();
+})();
+setInterval(() => { if (!kaydetZamani && D && document.visibilityState === "visible") istek("GET", "/api/durum").then((d) => { D = d; ekranlariCiz(); dosyalariCiz(); ayarlariCiz(); yayinDurumu(); }).catch(() => {}); }, 10000);
+</script>
+</body>
+</html>

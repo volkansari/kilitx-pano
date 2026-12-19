@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=KilitX Pano
+Comment=Pano ekranını tam ekran açar (yalnızca eşleştirilmiş ve tarayıcısı açık cihazlarda)
+Exec=/usr/bin/kilitx-pano tarayici
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

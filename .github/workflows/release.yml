@@ -1,0 +1,82 @@
+name: Sürüm
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Sürüm etiketi (ör. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    name: Debian paketi (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          # Raspberry Pi 3/4/5 (64 bit Raspberry Pi OS) ve ARM TV kutuları
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Debian 12 glibc'si: Pardus 23, Raspberry Pi OS bookworm, Debian 12/13, Ubuntu 24.04 ve sonrası.
+    container: debian:12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Araçlar
+        run: apt-get update && apt-get install -y --no-install-recommends build-essential curl ca-certificates dpkg-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-deb --locked
+      - name: Derle ve paketle
+        run: |
+          cargo test --locked
+          cargo deb --locked
+          mkdir -p dist
+          cp target/debian/kilitx-pano_*.deb "dist/kilitx-pano_${{ matrix.arch }}.deb"
+          cp paketleme/linux/kiosk-kur.sh dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ matrix.arch }}
+          path: dist/*
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Derle ve paketle
+        shell: pwsh
+        run: |
+          cargo test --locked
+          cargo build --release --locked
+          New-Item -ItemType Directory -Force dist, pkg | Out-Null
+          Copy-Item target/release/kilitx-pano.exe, paketleme/windows/kur.ps1 pkg/
+          Copy-Item target/release/kilitx-pano.exe dist/
+          Compress-Archive -Path pkg/* -DestinationPath dist/kilitx-pano-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*
+
+  yayinla:
+    name: GitHub sürümü
+    needs: [deb, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sağlama toplamları
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+          files: dist/*

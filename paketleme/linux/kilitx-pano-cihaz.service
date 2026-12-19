@@ -1,0 +1,21 @@
+[Unit]
+Description=KilitX Pano ekran ajanı (içerik eşitleme, yerel oynatıcı)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=kilitx-pano
+Group=kilitx-pano
+StateDirectory=kilitx-pano
+StateDirectoryMode=0750
+Environment=KILITX_PANO_DATA=/var/lib/kilitx-pano
+ExecStart=/usr/bin/kilitx-pano cihaz
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

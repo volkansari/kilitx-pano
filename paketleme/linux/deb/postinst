@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    if ! getent passwd kilitx-pano >/dev/null; then
+        adduser --system --group --home /var/lib/kilitx-pano --no-create-home --quiet kilitx-pano
+    fi
+    mkdir -p /var/lib/kilitx-pano/cihaz /var/lib/kilitx-pano/sunucu
+    chown -R kilitx-pano:kilitx-pano /var/lib/kilitx-pano
+    chmod 750 /var/lib/kilitx-pano
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        # Ekran ajanı her zaman çalışır (eşleştirilmemişse yalnızca bekler). Sunucu ve kiosk ekranı
+        # yalnızca istenince etkinleştirilir: sudo systemctl enable --now kilitx-pano-sunucu
+        systemctl enable kilitx-pano-cihaz.service >/dev/null 2>&1 || true
+        systemctl restart kilitx-pano-cihaz.service || true
+        for s in kilitx-pano-sunucu kilitx-pano-ekran; do
+            if systemctl is-enabled --quiet "$s.service" 2>/dev/null; then
+                systemctl restart "$s.service" || true
+            fi
+        done
+    fi
+fi
+exit 0

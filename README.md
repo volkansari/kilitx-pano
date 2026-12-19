@@ -1,0 +1,193 @@
+# KilitX Pano — uzaktan yönetilen dijital tabela
+
+Okul koridorundaki TV'lerde, kantin ekranında ya da laboratuvar bilgisayarlarında **resim, video ve HTML
+uygulamalarından oluşan yayın akışını** gösterir. İçerik tek bir web panelinden hazırlanır, yerel ağdan ya da
+okulun kendi Firebase veritabanından ekranlara gider. Duyuru, mesaj ve acil durum uyarıları anında gönderilir.
+
+**KilitX'in eklentisidir ama ondan bağımsızdır.** KilitX'in kurulum paketlerine hiçbir şey eklemez; panoyu
+kullanmak istemeyen okul hiçbir şey indirmez. KilitX olmadan da çalışır.
+
+## Nasıl çalışır
+
+```
+                      ┌──────────────────────────────┐
+  tarayıcı ──────────►│  kilitx-pano sunucu  :7890   │  web yönetim paneli, dosya kütüphanesi,
+  (öğretmen/idare)    │  (okuldaki bir bilgisayar)   │  oynatma listeleri, imzalı yayın
+                      └──────┬────────────────┬──────┘
+           yerel ağ (HTTP)   │                │  HTTPS (isteğe bağlı)
+                             │        ┌───────▼────────┐
+                             │        │ okulun Firebase │  şifreli posta kutusu
+                             │        └───────┬────────┘
+               ┌─────────────▼────────────────▼──────────────┐
+               │ kilitx-pano cihaz     (her ekranda, servis)  │  indir, özetini doğrula, sakla
+               │   127.0.0.1:7892  oynatıcı (HTML/JS)         │
+               │   127.0.0.1:7893  HTML paketleri (ayrı köken)│
+               └─────────────▲───────────────────────────────┘
+                             │
+               Chromium / Edge tam ekran (kiosk)
+```
+
+- **Oynatıcı bir web sayfasıdır.** Ekranda tam ekran bir tarayıcı, cihazın kendi içindeki oynatıcıyı açar.
+  Bu yüzden HTML/JS ile yazılmış her şey (menü, saat, hava durumu, sınav geri sayımı, slayt) gösterilebilir.
+- **Çevrimdışı çalışır.** İçerik ekranın diskine iner; ağ ya da sunucu giderse ekran son yayını göstermeye devam eder.
+- **Yayın ve anlık komut ayrıdır.** Listeler taslakta düzenlenir, **Yayınla** ile ekranlara gider. Mesaj,
+  karartma, liste değiştirme gibi komutlar yayını değiştirmeden hemen uygulanır.
+
+## Ekran türleri
+
+| Ekran | Ne kurulur | Not |
+|---|---|---|
+| **Yalnızca pano olan bilgisayar** (TV arkasında mini PC, Raspberry Pi 4/5, eski bilgisayar) | Masaüstü olmayan Debian 12 / Pardus 23 / Raspberry Pi OS Lite + `kiosk-kur.sh` | Önerilen. Açılışta doğrudan pano gelir; masaüstü, oturum ve ekran koruyucu yoktur. |
+| **Windows bilgisayar** | `kur.ps1 -Kod …` | Oturum açılınca Edge tam ekran açılır. |
+| **Linux masaüstü** (Pardus, laboratuvar bilgisayarı) | `kilitx-pano` paketi + `eslestir` | Oturum açılınca Chromium tam ekran açılır. |
+
+### Neden kendi işletim sistemi imajı değil?
+
+FullPageOS gibi hazır imajlar Raspberry Pi'ye bağlıdır ve güncellemeleri imajı yeniden yazmayı gerektirir.
+Pano bunun yerine resmi, minimal dağıtım kurulumunu kiosk'a çevirir:
+
+- **cage**: yalnızca tek bir uygulamayı tam ekran çalıştıran küçük bir Wayland sunucusu. Masaüstü, pencere
+  yöneticisi ya da oturum ekranı yoktur. Ekran, çıkılabilecek bir pencere değildir.
+- **Chromium**: kiosk modunda, sesli videoların kendiliğinden başlamasına izin verilerek.
+- Güvenlik güncellemeleri dağıtımdan (`apt`) gelmeye devam eder. Aynı betik x86 mini PC'de de Raspberry Pi'de de çalışır.
+
+Raspberry Pi 4 (2 GB) 1080p video ve HTML için yeterlidir. 4K video için Pi 5 ya da x86 mini PC önerilir.
+
+## Kurulum
+
+### 1. Sunucu (bir kez)
+
+Okulda sürekli açık duran bir bilgisayarda (KilitX yönetim bilgisayarı olabilir):
+
+- **Windows:** sürümdeki `kilitx-pano-windows-x64.zip` dosyasını açın, yönetici PowerShell'de:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File kur.ps1 -Sunucu
+  ```
+- **Linux:**
+  ```sh
+  sudo apt install ./kilitx-pano_amd64.deb
+  sudo systemctl enable --now kilitx-pano-sunucu
+  ```
+
+Paneli **o bilgisayarda** `http://127.0.0.1:7890` adresinden açın ve şifre belirleyin. İlk şifre güvenlik için
+yalnızca sunucunun kendisinden belirlenebilir; sonra ağdaki her bilgisayardan `http://<sunucu-ip>:7890`
+adresiyle girilir.
+
+### 2. Ekranlar
+
+Panelde **Ayarlar → Cihaz kodu** bölümündeki kodu kopyalayın (`PANO1:…`).
+
+- **Yalnızca pano olan Linux bilgisayar** (masaüstüsüz Debian 12 / Pardus 23 / Raspberry Pi OS Lite):
+  ```sh
+  curl -fsSLO https://github.com/volkansari/kilitx-pano/releases/latest/download/kiosk-kur.sh
+  sudo bash kiosk-kur.sh 'PANO1:…' Koridor-1 koridor
+  sudo reboot
+  ```
+- **Windows:** `kur.ps1 -Kod "PANO1:…" -Ad Koridor-1 -Grup koridor`
+- **Linux masaüstü:** `sudo apt install ./kilitx-pano_amd64.deb && sudo kilitx-pano eslestir 'PANO1:…' --ad Lab-1`
+
+Ekran birkaç saniye içinde panelde **Ekranlar** sekmesinde görünür. Eşleştirilmemiş bir kiosk ekranı, ne
+yapılacağını ve kendi IP adresini ekranda gösterir.
+
+Bir laboratuvar bilgisayarı yalnızca anlık mesaj alsın ama tam ekran açılmasın istenirse:
+`kilitx-pano eslestir 'PANO1:…' --tarayici hayir`.
+
+## İçerik
+
+| Tür | Dosya | Gösterim |
+|---|---|---|
+| Resim | PNG, JPG, GIF, WEBP, SVG | Ekrana sığdırılır, süre kadar |
+| Video | MP4 (H.264), WEBM | Süre 0 ise sonuna kadar; sesi öğe başına açılır |
+| HTML uygulaması | Kökünde (ya da tek klasörün içinde) `index.html` olan **ZIP** | Süre kadar; internetsiz çalışır |
+| Web adresi | `https://…` | Süre kadar; internet gerekir, siteler gömülmeye izin vermeli |
+
+**Zamanlama:** her öğe bir tarih aralığında, belirli günlerde ve saatlerde gösterilebilir (ör. yemek menüsü
+yalnızca hafta içi 11:00–13:30). Saatler ekranın kendi saatine göre değerlendirilir.
+
+**Gruplar:** ekranlar gruplara (koridor, kantin, 10-A…) atanır; her grup kendi listesini oynatır. Gruba
+atanmamış ekranlar varsayılan listeyi oynatır. **Ekranın kapalı olduğu saatler** (ör. 19:00–07:30) ekranı
+siyah tutar.
+
+**Anlık komutlar** (tüm ekranlara, bir gruba ya da tek ekrana):
+
+- Alt bant ya da tam ekran mesaj (süreli ya da kaldırılana kadar)
+- Bir web adresini tam ekran gösterme
+- Başka bir listeye geçme (ör. tören, sınav günü)
+- Karartma, oynatıcıyı yenileme, normale dönme
+
+### HTML paketi yazmak
+
+Paket, `127.0.0.1:7893` adresinden ayrı bir kökende, `sandbox` içinde çalışır; oynatıcıya ve diğer
+paketlere erişemez. Göreli yollar kullanın (`css/stil.css`, `img/logo.png`). Ekran çözünürlüğüne uyması
+için `vw`/`vh` birimleri önerilir. İnternetten veri çeken paketler (hava durumu vb.) internet olunca çalışır.
+
+## Firebase (isteğe bağlı)
+
+Okul ağı dışındaki ekranlar ya da anında komut için okulun kendi Firebase Realtime Database'i kullanılabilir;
+KilitX'in mobil bulutundaki veritabanı da olur. Kurallar ve ayrıntılar: [bulut/README.md](bulut/README.md).
+
+Her iki yol da açıksa ekran hangisinden önce alırsa onu uygular. Dosyalar önce yerel ağdan, olmazsa
+Firebase'den iner.
+
+## Güvenlik
+
+- **İmzalı yayın:** sunucu, yayını ve komutları Ed25519 ile imzalar. Ekranlar yalnızca açık anahtarı bilir:
+  ele geçirilen bir ekrandan ya da Firebase'e yazabilen birinden diğer ekranlara içerik gönderilemez.
+- **Şifreli kanal:** yayın, komut, dosya parçaları ve ekran durumları Firebase'e ChaCha20-Poly1305 ile şifreli
+  gider (KilitX mobil bulutuyla aynı biçim). Yerel ağda dosyalar şifresiz iner ama SHA-256 özetleri imzalı
+  yayındadır; değiştirilmiş dosya reddedilir.
+- **Cihaz kodu** kanal anahtarını içerir; yalnızca ekranları kuranlarla paylaşın. Linux'ta
+  `/var/lib/kilitx-pano`, Windows'ta `%ProgramData%\KilitX-Pano` yalnızca yöneticiler ve servis tarafından okunur.
+- **Panel**: PBKDF2 ile saklanan şifre, `HttpOnly; SameSite=Strict` oturum çerezi; değiştiren isteklerde özel
+  başlık zorunludur (başka sitelerden istek gönderilemez). Panel trafiği yerel ağda şifresizdir (KilitX gibi):
+  internete açmayın.
+- **Oynatıcı** yalnızca `127.0.0.1`'i dinler; ağdan erişilemez. Zip paketleri dizin dışına çıkamaz.
+
+## Portlar
+
+| Port | Nerede | Ne |
+|---|---|---|
+| TCP 7890 | sunucu | web paneli, ekranlara yayın ve dosya |
+| TCP 7892, 7893 | ekran, yalnızca 127.0.0.1 | oynatıcı ve HTML paketleri |
+| HTTPS 443 | sunucu ve ekranlar | Firebase (açıksa) |
+
+KilitX 7877–7882'yi kullanır; aynı bilgisayarda çakışmaz.
+
+## Komut satırı
+
+```
+kilitx-pano sunucu [--adres 0.0.0.0:7890]
+kilitx-pano kod                       # cihaz kodunu yazdır (sunucuda)
+kilitx-pano eslestir <kod> [--ad …] [--grup …] [--tarayici evet|hayir]
+kilitx-pano cihaz                     # ekran ajanı
+kilitx-pano tarayici [--zorla]        # tam ekran tarayıcı
+kilitx-pano kurallar [database.rules.json]
+```
+
+Veri klasörü `KILITX_PANO_DATA` ortam değişkeniyle değiştirilebilir.
+
+## Geliştirme
+
+```sh
+cargo test
+KILITX_PANO_DATA=./veri cargo run -- sunucu
+KILITX_PANO_DATA=./veri cargo run -- eslestir "$(KILITX_PANO_DATA=./veri cargo run -q -- kod)"
+KILITX_PANO_DATA=./veri cargo run -- cihaz      # oynatıcı: http://127.0.0.1:7892
+```
+
+```
+src/main.rs       komut satırı, veri klasörü
+src/sunucu.rs     panel API'si, yayınlama, Firebase'e yükleme
+src/panel.html    web yönetim paneli
+src/cihaz.rs      ekran ajanı: eşitleme, indirme, yerel oynatıcı sunucusu, kiosk tarayıcı
+src/oynatici.html oynatıcı (geçişler, zamanlama, mesaj bandı)
+src/kripto.rs     imza (Ed25519), zarf (ChaCha20-Poly1305), şifre (PBKDF2)
+src/firebase.rs   Realtime Database REST ve canlı akış
+src/model.rs      yayın, liste, komut, cihaz kodu
+paketleme/        systemd servisleri, kiosk-kur.sh, deb betikleri, Windows kur.ps1
+bulut/            Firebase kuralları
+```
+
+## Lisans
+
+MIT

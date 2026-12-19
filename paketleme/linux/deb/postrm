@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = "purge" ]; then
+    rm -rf /var/lib/kilitx-pano
+    if getent passwd kilitx-pano >/dev/null; then
+        deluser --system --quiet kilitx-pano || true
+    fi
+fi
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+exit 0

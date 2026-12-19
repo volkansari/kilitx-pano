@@ -1,0 +1,47 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "pano": {
+      "$kanal": {
+        ".read": "$kanal.matches(/^[A-Za-z0-9_-]{22,64}$/)",
+        "canli": {
+          "yayin": {
+            ".write": "$kanal.matches(/^[A-Za-z0-9_-]{22,64}$/)",
+            ".validate": "newData.hasChildren(['k', 'n', 'v']) && newData.child('k').val() === 'pano1' && newData.child('n').isString() && newData.child('n').val().length == 16 && newData.child('v').isString() && newData.child('v').val().length <= 4000000",
+            "k": { ".validate": true }, "n": { ".validate": true }, "v": { ".validate": true },
+            "$diger": { ".validate": false }
+          },
+          "komutlar": {
+            "$id": {
+              ".write": "$kanal.matches(/^[A-Za-z0-9_-]{22,64}$/) && $id.length <= 40",
+              ".validate": "newData.hasChildren(['k', 'n', 'v']) && newData.child('k').val() === 'pano1' && newData.child('n').isString() && newData.child('n').val().length == 16 && newData.child('v').isString() && newData.child('v').val().length <= 100000",
+              "k": { ".validate": true }, "n": { ".validate": true }, "v": { ".validate": true },
+              "$diger": { ".validate": false }
+            }
+          },
+          "$diger": { ".validate": false }
+        },
+        "parcalar": {
+          "$ozet": {
+            ".write": "$kanal.matches(/^[A-Za-z0-9_-]{22,64}$/) && $ozet.matches(/^[0-9a-f]{64}$/)",
+            "$i": {
+              ".validate": "$i.length <= 5 && newData.hasChildren(['k', 'n', 'v']) && newData.child('k').val() === 'pano1' && newData.child('n').isString() && newData.child('n').val().length == 16 && newData.child('v').isString() && newData.child('v').val().length <= 800000",
+              "k": { ".validate": true }, "n": { ".validate": true }, "v": { ".validate": true },
+              "$diger": { ".validate": false }
+            }
+          }
+        },
+        "cihazlar": {
+          "$cihaz": {
+            ".write": "$kanal.matches(/^[A-Za-z0-9_-]{22,64}$/) && $cihaz.matches(/^[A-Za-z0-9_-]{22,64}$/)",
+            ".validate": "newData.hasChildren(['k', 'n', 'v']) && newData.child('k').val() === 'pano1' && newData.child('n').isString() && newData.child('n').val().length == 16 && newData.child('v').isString() && newData.child('v').val().length <= 20000",
+            "k": { ".validate": true }, "n": { ".validate": true }, "v": { ".validate": true },
+            "$diger": { ".validate": false }
+          }
+        },
+        "$diger": { ".validate": false }
+      }
+    }
+  }
+}

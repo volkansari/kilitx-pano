@@ -1,0 +1,47 @@
+[package]
+name = "kilitx-pano"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "KilitX Pano - uzaktan yönetilen dijital tabela (KilitX eklentisi)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ring = "0.17"
+tiny_http = "0.12"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+dirs = "5"
+hex = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+[package.metadata.deb]
+maintainer = "KilitX <volkansari40@gmail.com>"
+copyright = "2026, KilitX"
+license-file = ["LICENSE", "0"]
+depends = "$auto"
+recommends = "chromium | chromium-browser"
+suggests = "cage"
+section = "misc"
+priority = "optional"
+maintainer-scripts = "paketleme/linux/deb"
+extended-description = """
+KilitX Pano, okul koridorlarındaki ekranlarda ve laboratuvar bilgisayarlarında
+resim, video ve HTML uygulamalarından oluşan yayın akışını gösterir. İçerik yerel
+ağdaki pano sunucusundan ya da okulun kendi Firebase veritabanından gelir.
+KilitX'ten bağımsızdır; isteyen okullar ayrıca kurar.
+"""
+assets = [
+    ["target/release/kilitx-pano", "/usr/bin/kilitx-pano", "755"],
+    ["paketleme/linux/kilitx-pano-cihaz.service", "/lib/systemd/system/kilitx-pano-cihaz.service", "644"],
+    ["paketleme/linux/kilitx-pano-sunucu.service", "/lib/systemd/system/kilitx-pano-sunucu.service", "644"],
+    ["paketleme/linux/kilitx-pano-ekran.service", "/lib/systemd/system/kilitx-pano-ekran.service", "644"],
+    ["paketleme/linux/kilitx-pano.desktop", "/etc/xdg/autostart/kilitx-pano.desktop", "644"],
+    ["paketleme/linux/kiosk-kur.sh", "/usr/share/kilitx-pano/kiosk-kur.sh", "755"],
+]
