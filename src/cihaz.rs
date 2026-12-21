@@ -177,9 +177,12 @@ pub fn eslestirme_sayfasi(dizin: &Path, adres: &str, varsayilan_ad: &str) -> Res
                     kod: String,
                     #[serde(default)]
                     ad: String,
+                    /// KilitX Eklentiler penceresi (ADB ile kurulum) gönderir.
+                    #[serde(default)]
+                    grup: String,
                 }
-                match web::govde_json::<E>(&mut istek, 16 * 1024)
-                    .and_then(|e| eslestir(dizin, &e.kod, Some(e.ad.trim().to_string()).filter(|a| !a.is_empty()), None, Some(true)))
+                let dolu = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+                match web::govde_json::<E>(&mut istek, 16 * 1024).and_then(|e| eslestir(dizin, &e.kod, dolu(e.ad), dolu(e.grup), Some(true)))
                 {
                     Ok(a) => web::metin(200, &a.ad),
                     Err(e) => web::hata(400, e),
@@ -928,10 +931,10 @@ mod testler {
         let sayfa = ureq::get("http://127.0.0.1:17894/").call().unwrap().into_string().unwrap();
         assert!(sayfa.contains("value=\"TV-1\""));
         assert!(ureq::post("http://127.0.0.1:17894/eslestir").send_json(json!({"kod": "PANO1:bozuk"})).is_err());
-        ureq::post("http://127.0.0.1:17894/eslestir").send_json(json!({"kod": kod.metin(), "ad": "Kantin"})).unwrap();
+        ureq::post("http://127.0.0.1:17894/eslestir").send_json(json!({"kod": kod.metin(), "ad": "Kantin", "grup": "kantin"})).unwrap();
         t.join().unwrap().unwrap();
         let a = ayar_oku(&dizin).unwrap();
-        assert_eq!((a.ad.as_str(), a.kod.k.as_str()), ("Kantin", kod.k.as_str()));
+        assert_eq!((a.ad.as_str(), a.grup.as_str(), a.kod.k.as_str()), ("Kantin", "kantin", kod.k.as_str()));
         let _ = std::fs::remove_dir_all(&dizin);
     }
 
