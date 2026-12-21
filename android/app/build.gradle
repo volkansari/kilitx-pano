@@ -22,7 +22,7 @@ android {
     // Sürüm imzası: ANDROID_IMZA_DOSYASI (PKCS12), ANDROID_IMZA_SIFRESI, ANDROID_IMZA_ADI.
     // Yoksa hata ayıklama anahtarıyla imzalanır (yalnızca deneme; güncelleme olarak kurulamaz).
     signingConfigs {
-        surum {
+        pano {
             def dosya = System.getenv("ANDROID_IMZA_DOSYASI")
             if (dosya) {
                 storeFile file(dosya)
@@ -37,7 +37,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig System.getenv("ANDROID_IMZA_DOSYASI") ? signingConfigs.surum : signingConfigs.debug
+            signingConfig System.getenv("ANDROID_IMZA_DOSYASI") ? signingConfigs.pano : signingConfigs.debug
         }
     }
 
