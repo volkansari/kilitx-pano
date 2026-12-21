@@ -40,6 +40,7 @@ kullanmak istemeyen okul hiçbir şey indirmez. KilitX olmadan da çalışır.
 | **Yalnızca pano olan bilgisayar** (TV arkasında mini PC, Raspberry Pi 4/5, eski bilgisayar) | Masaüstü olmayan Debian 12 / Pardus 23 / Raspberry Pi OS Lite + `kiosk-kur.sh` | Önerilen. Açılışta doğrudan pano gelir; masaüstü, oturum ve ekran koruyucu yoktur. |
 | **Windows bilgisayar** | `kur.ps1 -Kod …` | Oturum açılınca Edge tam ekran açılır. |
 | **Linux masaüstü** (Pardus, laboratuvar bilgisayarı) | `kilitx-pano` paketi + `eslestir` | Oturum açılınca Chromium tam ekran açılır. |
+| **Android TV kutusu, akıllı TV, tablet** (Android 5+) | `kilitx-pano-android.apk` | Uygulama tam ekran oynatıcıdır; ana ekran (Home) uygulaması seçilirse cihaz doğrudan panoyla açılır. |
 
 ### Neden kendi işletim sistemi imajı değil?
 
@@ -105,12 +106,32 @@ Panelde **Ayarlar → Cihaz kodu** bölümündeki kodu kopyalayın (`PANO1:…`)
   ```
 - **Windows:** `kur.ps1 -Kod "PANO1:…" -Ad Koridor-1 -Grup koridor`
 - **Linux masaüstü:** `sudo apt install ./kilitx-pano_amd64.deb && sudo kilitx-pano eslestir 'PANO1:…' --ad Lab-1`
+- **Android:** aşağıdaki [Android](#android) bölümü.
 
 Ekran birkaç saniye içinde panelde **Ekranlar** sekmesinde görünür. Eşleştirilmemiş bir kiosk ekranı, ne
 yapılacağını ve kendi IP adresini ekranda gösterir.
 
 Bir laboratuvar bilgisayarı yalnızca anlık mesaj alsın ama tam ekran açılmasın istenirse:
 `kilitx-pano eslestir 'PANO1:…' --tarayici hayir`.
+
+### Android
+
+Sürümdeki `kilitx-pano-android.apk` dosyasını cihaza kurun (USB bellek, dosya yöneticisi ya da tarayıcıyla
+indirip; "bilinmeyen kaynaklardan yükleme" izni istenir). ARM (32/64 bit) TV kutularında ve x86_64 cihazlarda çalışır.
+
+1. Uygulamayı açın. Eşleşmemiş ekran, aynı ağdaki bir bilgisayardan açılacak adresi gösterir
+   (`http://<ekran-ip>:7894`). O sayfaya panelin cihaz kodunu yapıştırıp **Eşleştir**'e basın; kumandayla uzun
+   kod yazmak gerekmez. Kod doğrudan uygulamaya da yapıştırılabilir. Sayfa eşleşince kapanır.
+2. Açılışta panonun kendiliğinden gelmesi için cihazın ayarlarında **KilitX Pano**'yu ana ekran (Home) uygulaması
+   seçin. Seçilmezse açılışta yalnızca eşitleme servisi başlar (Android 10+ arka plandan ekran açmaya izin vermez;
+   uygulamanın ayarlarındaki "Açılışta otomatik başlatma izni" bunu açar).
+3. Kiosk: geri tuşu oynatıcıyı kapatmaz. 3 saniye içinde 5 kez **Geri** (ya da kumandada **Menü**) ayarları açar:
+   yenile, eşleştirmeyi kaldır, çık.
+
+Ekran ajanı Linux/Windows'takiyle aynı Rust kodudur (`libpano.so`); oynatıcı yine cihazın kendi içinde
+(`127.0.0.1:7892`) çalışır ve tam ekran WebView'da gösterilir. Sürümler bu deponun Android imza anahtarıyla
+imzalanır (GitHub gizli değerleri `ANDROID_IMZA`, `ANDROID_IMZA_SIFRESI`); anahtar değişirse yeni sürüm eskisinin
+üzerine kurulamaz.
 
 ## İçerik
 
@@ -174,6 +195,7 @@ Firebase'den iner.
 |---|---|---|
 | TCP 7890 | sunucu | web paneli, ekranlara yayın ve dosya |
 | TCP 7892, 7893 | ekran, yalnızca 127.0.0.1 | oynatıcı ve HTML paketleri |
+| TCP 7894 | eşleşmemiş Android ekran | eşleştirme sayfası (eşleşince kapanır) |
 | HTTPS 443 | sunucu ve ekranlar | Firebase (açıksa) |
 
 KilitX 7877–7882'yi kullanır; aynı bilgisayarda çakışmaz.
@@ -204,8 +226,17 @@ KILITX_PANO_DATA=./veri cargo run -- eslestir "$(KILITX_PANO_DATA=./veri cargo r
 KILITX_PANO_DATA=./veri cargo run -- cihaz      # oynatıcı: http://127.0.0.1:7892
 ```
 
+Android (NDK, `cargo install cargo-ndk`, JDK 17 ve Gradle 8.9+ gerekir):
+
+```sh
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 21 -o android/app/src/main/jniLibs build --release --lib
+gradle -p android assembleRelease    # imza: ANDROID_IMZA_DOSYASI, ANDROID_IMZA_SIFRESI (yoksa deneme anahtarı)
+```
+
 ```
 src/main.rs       komut satırı, veri klasörü
+src/lib.rs        kütüphane (komut satırı ve Android ortak)
+src/android.rs    Android uygulamasının JNI işlevleri
 src/sunucu.rs     panel API'si, yayınlama, Firebase'e yükleme
 src/panel.html    web yönetim paneli
 src/cihaz.rs      ekran ajanı: eşitleme, indirme, yerel oynatıcı sunucusu, kiosk tarayıcı
@@ -215,6 +246,7 @@ src/firebase.rs   Realtime Database REST ve canlı akış
 src/model.rs      yayın, liste, komut, cihaz kodu
 paketleme/        systemd servisleri, kiosk-kur.sh, deb betikleri, Windows kur.ps1
 bulut/            Firebase kuralları
+android/          Android ekran uygulaması (WebView kiosk, ön plan servisi, açılışta başlatma)
 ```
 
 ## Lisans
