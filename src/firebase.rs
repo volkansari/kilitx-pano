@@ -26,7 +26,7 @@ pub struct Rtdb {
 fn hata(e: ureq::Error) -> String {
     match e {
         ureq::Error::Status(401 | 403, _) => {
-            "Firebase erişimi reddetti: veritabanı kurallarına pano bölümü eklenmemiş olabilir (bulut/README)".into()
+            "Firebase erişimi reddetti: veritabanı kurallarına pano bölümü eklenmemiş olabilir (panelde Ayarlar → Firebase → güvenlik kuralları)".into()
         }
         ureq::Error::Status(k, r) => format!("Firebase HTTP {k}: {}", r.into_string().unwrap_or_default()),
         ureq::Error::Transport(t) => format!("Firebase'e bağlanılamadı: {t}"),

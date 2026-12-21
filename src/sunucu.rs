@@ -148,21 +148,10 @@ impl Sunucu {
         let mut k = self.kayit.lock().unwrap();
         let mut y = k.taslak.clone();
         taslagi_denetle(&y, &k.dosyalar)?;
-        let onceki = k.yayin.as_ref().map(|y| y.surum).unwrap_or(0);
-        y.surum = simdi_ms().max(onceki + 1);
-        let sinir = k.bulut_siniri_mb.saturating_mul(1024 * 1024);
-        let bulut_acik = !k.firebase.is_empty();
-        y.dosyalar = kullanilan_dosyalar(&y)
-            .into_iter()
-            .filter_map(|sha| {
-                let mut b = k.dosyalar.get(&sha)?.clone();
-                b.parca = if bulut_acik && b.boyut <= sinir { b.boyut.div_ceil(PARCA as u64).max(1) as u32 } else { 0 };
-                Some((sha, b))
-            })
-            .collect();
+        y.dosyalar = kullanilan_dosyalar(&y).into_iter().filter_map(|sha| Some((sha.clone(), k.dosyalar.get(&sha)?.clone()))).collect();
         // Silinen cihazların grup ataması yayına girmez.
         y.cihazlar.retain(|_, g| !g.is_empty());
-        let surum = y.surum;
+        let surum = yayini_damgala(&k, &mut y);
         k.yayin = Some(y);
         self.kaydet(&k)?;
         // Kütüphaneden silinip önceki yayında kaldığı için tutulan dosyalar artık gerekmez.
@@ -226,6 +215,15 @@ impl Sunucu {
             let (host, yayin) = {
                 let mut k = self.kayit.lock().unwrap();
                 if k.bulut_host != k.firebase {
+                    // Yalnızca eski veritabanından alan ekranlar da yeni adresi öğrensin: yeni adresli yayın
+                    // eski veritabanına bir kez yazılır (en iyi çaba).
+                    if let (false, Some(y)) = (k.bulut_host.is_empty(), k.yayin.as_ref()) {
+                        let eski = Rtdb::new(&k.bulut_host, &self.kanal);
+                        let zarf = self.yayin_zarfi(y);
+                        std::thread::spawn(move || {
+                            let _ = eski.put("canli/yayin", &zarf);
+                        });
+                    }
                     k.bulut_host = k.firebase.clone();
                     k.bulutta.clear();
                     k.bulut_yayin = 0;
@@ -389,6 +387,8 @@ impl Sunucu {
             (Method::Post, "/api/yayinla") => self.yayinla().map(|s| web::json(&s)),
             (Method::Post, "/api/komut") => self.komut_istegi(istek),
             (Method::Put, "/api/ayarlar") => self.ayar_kaydet(istek),
+            (Method::Post, "/api/firebase-dene") => self.firebase_dene(istek),
+            (Method::Get, "/api/kurallar") => Ok(web::metin(200, crate::kurallar::PANO_KURALLARI)),
             (Method::Get, y) if y.starts_with("/dosya/") => Ok(self.dosya_ver(istek, &y[7..])),
             (Method::Get, y) if y.starts_with("/onizle/") => Ok(self.paket_onizle(&y[8..])),
             (Method::Delete, y) if y.starts_with("/api/dosya/") => self.dosya_sil(&y[11..]),
@@ -475,6 +475,7 @@ impl Sunucu {
         let mut k = self.kayit.lock().unwrap();
         t.surum = 0;
         t.dosyalar.clear();
+        t.firebase = None;
         taslagi_denetle(&t, &k.dosyalar)?;
         k.taslak = t;
         self.kaydet(&k)?;
@@ -491,16 +492,25 @@ impl Sunucu {
             yeni_sifre: String,
         }
         let a: A = web::govde_json(istek, 64 * 1024)?;
-        let host = firebase_sunucusu(&a.firebase)
-            .ok_or("Firebase adresi …firebaseio.com ya da …firebasedatabase.app ile bitmeli")?;
+        let host = firebase_sunucusu(&a.firebase).ok_or(FIREBASE_BICIMI)?;
         let adres = a.sunucu_adresi.trim().trim_end_matches('/').to_string();
         if !adres.is_empty() && !adres.starts_with("http://") && !adres.starts_with("https://") {
             return Err("Sunucu adresi http:// ile başlamalı".into());
         }
         let mut k = self.kayit.lock().unwrap();
         k.sunucu_adresi = adres;
+        let sinir = a.bulut_siniri_mb.clamp(0, 500);
+        let bulut_degisti = k.firebase != host || k.bulut_siniri_mb != sinir;
         k.firebase = host;
-        k.bulut_siniri_mb = a.bulut_siniri_mb.clamp(0, 500);
+        k.bulut_siniri_mb = sinir;
+        // Firebase değişince yayın yeni adresle yeniden imzalanır: ekranlar yeni veritabanına kendiliğinden
+        // geçer, yeniden eşleştirme gerekmez. Listeler değişmez (taslak yayınlanmaz).
+        if bulut_degisti {
+            if let Some(mut y) = k.yayin.take() {
+                yayini_damgala(&k, &mut y);
+                k.yayin = Some(y);
+            }
+        }
         if !a.yeni_sifre.is_empty() {
             if a.yeni_sifre.chars().count() < 6 {
                 return Err("Şifre en az 6 karakter olmalı.".into());
@@ -511,6 +521,26 @@ impl Sunucu {
         drop(k);
         self.bulutu_uyandir();
         Ok(web::metin(200, "ok"))
+    }
+
+    /// Paneldeki Firebase adresini kaydetmeden dener: okuma ve (şifreli, hemen silinen) bir deneme yazısı.
+    fn firebase_dene(&self, istek: &mut Request) -> Result<Yanit, String> {
+        #[derive(Deserialize)]
+        struct A {
+            firebase: String,
+        }
+        let a: A = web::govde_json(istek, 4096)?;
+        let host = firebase_sunucusu(&a.firebase).ok_or(FIREBASE_BICIMI)?;
+        if host.is_empty() {
+            return Err("Firebase adresi boş.".into());
+        }
+        let db = Rtdb::new(&host, &self.kanal);
+        db.anahtarlar("canli").map_err(|e| format!("Okuma başarısız: {e}"))?;
+        let id = kripto::yeni_kimlik();
+        let z = Zarf::kapat(&self.anahtar, &kripto::aad("deneme", &self.kanal, &id), b"deneme");
+        db.put(&format!("cihazlar/{id}"), &z).map_err(|e| format!("Yazma başarısız: {e}"))?;
+        let _ = db.sil(&format!("cihazlar/{id}"));
+        Ok(web::metin(200, &format!("{host}: okuma ve yazma başarılı.")))
     }
 
     fn komut_istegi(self: &Arc<Self>, istek: &mut Request) -> Result<Yanit, String> {
@@ -697,6 +727,21 @@ impl Sunucu {
     }
 }
 
+const FIREBASE_BICIMI: &str = "Firebase adresi …firebaseio.com ya da …firebasedatabase.app ile bitmeli";
+
+/// Yayına yeni sürüm, Firebase adresi ve dosyaların Firebase parça sayısını verir; sürümü döndürür.
+fn yayini_damgala(k: &Kayit, y: &mut Yayin) -> i64 {
+    let onceki = k.yayin.as_ref().map(|y| y.surum).unwrap_or(0);
+    y.surum = simdi_ms().max(onceki + 1);
+    y.firebase = Some(k.firebase.clone());
+    let sinir = k.bulut_siniri_mb.saturating_mul(1024 * 1024);
+    let bulut_acik = !k.firebase.is_empty();
+    for b in y.dosyalar.values_mut() {
+        b.parca = if bulut_acik && b.boyut <= sinir { b.boyut.div_ceil(PARCA as u64).max(1) as u32 } else { 0 };
+    }
+    y.surum
+}
+
 fn ilk_taslak() -> Yayin {
     let id = kripto::yeni_kimlik();
     Yayin { listeler: vec![Liste { id: id.clone(), ad: "Ana liste".into(), ogeler: vec![] }], varsayilan: id, ..Default::default() }
@@ -834,6 +879,23 @@ pub fn gizli_yap(yol: &Path) {
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn yayin_firebase_ile_damgalanir() {
+        let mut k = Kayit { firebase: "okul.firebaseio.com".into(), bulut_siniri_mb: 1, ..Default::default() };
+        let mut y = Yayin::default();
+        y.dosyalar.insert("a".into(), DosyaBilgi { boyut: 600 * 1024, ..Default::default() });
+        y.dosyalar.insert("b".into(), DosyaBilgi { boyut: 2 * 1024 * 1024, ..Default::default() });
+        let s1 = yayini_damgala(&k, &mut y);
+        assert_eq!(y.firebase.as_deref(), Some("okul.firebaseio.com"));
+        assert_eq!((y.dosyalar["a"].parca, y.dosyalar["b"].parca), (2, 0));
+        k.yayin = Some(y.clone());
+        k.firebase.clear();
+        let s2 = yayini_damgala(&k, &mut y);
+        assert!(s2 > s1);
+        assert_eq!(y.firebase.as_deref(), Some(""));
+        assert_eq!(y.dosyalar["a"].parca, 0);
+    }
 
     fn oge(tur: Tur, dosya: &str) -> Oge {
         Oge {

@@ -143,8 +143,13 @@ için `vw`/`vh` birimleri önerilir. İnternetten veri çeken paketler (hava dur
 
 ## Firebase (isteğe bağlı)
 
-Okul ağı dışındaki ekranlar ya da anında komut için okulun kendi Firebase Realtime Database'i kullanılabilir;
-KilitX'in mobil bulutundaki veritabanı da olur. Kurallar ve ayrıntılar: [bulut/README.md](bulut/README.md).
+Okul ağı dışındaki ekranlar ya da anında komut için herhangi bir Firebase projesinin Realtime Database'i
+kullanılabilir. Bağlantı Pano'nun kendi panelinden kurulur: **Ayarlar → Firebase** bölümüne veritabanı adresini
+yazın, **🔌 Bağlantıyı dene**, kaydedin. Güvenlik kuralları aynı bölümden kopyalanır. KilitX'in veritabanını
+kullanmak zorunlu değildir (isterseniz o da olur). Ayrıntılar: [bulut/README.md](bulut/README.md).
+
+Adres sonradan değiştirilirse yeni adres imzalı yayınla ekranlara gider; ekranlar yeni veritabanına
+kendiliğinden geçer, yeniden eşleştirme gerekmez.
 
 Her iki yol da açıksa ekran hangisinden önce alırsa onu uygular. Dosyalar önce yerel ağdan, olmazsa
 Firebase'den iner.

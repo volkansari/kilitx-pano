@@ -161,12 +161,29 @@
     <h2>Bağlantı</h2>
     <div class="satir" style="width:100%">Yerel ağ adresi <input id="sunucuAdresi" style="flex:1" placeholder="http://10.0.0.5:7890"></div>
     <p class="soluk">Ekranlar içeriği bu adresten indirir. Değiştirirseniz cihaz kodu da değişir; ekranları yeniden eşleştirin.</p>
-    <div class="satir" style="width:100%">Firebase Realtime Database <input id="firebase" style="flex:1" placeholder="okulunuz-default-rtdb.europe-west1.firebasedatabase.app (boş: yalnızca yerel ağ)"></div>
+  </div>
+  <div class="kart">
+    <h2>Firebase (isteğe bağlı)</h2>
+    <p class="soluk">Okul ağının dışındaki ekranlar ve anında komut için kendi Firebase projenizin <b>Realtime Database</b>'ini kullanabilirsiniz.
+      Herhangi bir Firebase projesi olur; KilitX'in veritabanını kullanmak zorunlu değildir. Boş bırakırsanız pano yalnızca yerel ağda çalışır.</p>
+    <div class="satir" style="width:100%">Veritabanı adresi <input id="firebase" style="flex:1" placeholder="https://okulunuz-default-rtdb.europe-west1.firebasedatabase.app"><button class="ikincil" id="firebaseDene">🔌 Bağlantıyı dene</button></div>
     <div class="satir">Firebase'e yüklenecek en büyük dosya <input type="number" id="bulutSiniri" min="0" max="500"> MB
       <span class="soluk">Daha büyük dosyalar yalnızca yerel ağdan iner.</span></div>
-    <p class="soluk">KilitX'in mobil bulutunda kullandığınız veritabanı olabilir. Veritabanı kurallarına <code>pano</code> bölümünü eklemeyi unutmayın
-      (depodaki <code>bulut/README.md</code>). İçerik ve komutlar Firebase'e şifreli ve imzalı gider.</p>
     <div id="bulutDurum" class="soluk"></div>
+    <details style="margin-top:8px">
+      <summary>Kurulum adımları ve güvenlik kuralları</summary>
+      <ol class="soluk">
+        <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">Firebase konsolunda</a> bir proje açın (ya da var olanı kullanın), <b>Realtime Database</b> oluşturun.</li>
+        <li><b>Kurallar</b> sekmesine aşağıdaki kuralları yapıştırıp yayınlayın. Veritabanında başka uygulamaların kuralları da varsa
+          yalnızca <code>"pano"</code> bölümünü onların yanına ekleyin.</li>
+        <li>Veritabanı adresini yukarıya yazın, <b>Bağlantıyı dene</b>, sonra <b>Ayarları kaydet</b>.</li>
+      </ol>
+      <textarea class="kod" id="kurallar" readonly style="height:160px"></textarea>
+      <div class="satir"><button class="ikincil" id="kurallarKopyala">📋 Kuralları kopyala</button></div>
+    </details>
+    <p class="soluk">İçerik ve komutlar Firebase'e şifreli ve imzalı gider; veritabanını okuyan biri içeriği göremez, ekranlara içerik gönderemez.
+      Adresi değiştirdiğinizde ekranlar yeni veritabanına kendiliğinden geçer (ekranın sunucuya ya da eski veritabanına bir kez ulaşması yeterlidir),
+      yeniden eşleştirme gerekmez.</p>
   </div>
   <div class="kart">
     <h2>Şifre</h2>
@@ -467,6 +484,16 @@ $("ayarKaydet").onclick = async () => {
     $("yeniSifre").value = ""; bildir("Kaydedildi"); yukle();
   } catch (e) { bildir(e.message, true); }
 };
+$("firebaseDene").onclick = async () => {
+  const b = $("firebaseDene"); b.disabled = true;
+  try { bildir(await istek("POST", "/api/firebase-dene", { firebase: $("firebase").value })); }
+  catch (e) { bildir(e.message, true); }
+  finally { b.disabled = false; }
+};
+document.querySelector("#s-ayarlar details").addEventListener("toggle", async (e) => {
+  if (e.target.open && !$("kurallar").value) $("kurallar").value = await istek("GET", "/api/kurallar").then((k) => typeof k === "string" ? k : JSON.stringify(k, null, 2)).catch(() => "");
+});
+$("kurallarKopyala").onclick = () => { navigator.clipboard.writeText($("kurallar").value).then(() => bildir("Kopyalandı"), () => { $("kurallar").select(); document.execCommand("copy"); bildir("Kopyalandı"); }); };
 $("cikis").onclick = async () => { await istek("POST", "/api/cikis").catch(() => {}); location.reload(); };
 
 (async () => {

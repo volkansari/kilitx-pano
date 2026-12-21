@@ -8,7 +8,19 @@ Firebase yalnızca bir posta kutusudur: yayın, komut ve dosyalar kanal anahtar�
 yayın ve komutlar ayrıca sunucunun imzasıyla (Ed25519) gider. Veritabanını okuyan biri içeriği göremez,
 yazabilen biri ekranlara içerik gönderemez.
 
-## A) KilitX'in mobil bulutuyla aynı veritabanı
+## A) Pano için ayrı veritabanı (önerilen)
+
+Herhangi bir Firebase projesi olur (KilitX'inkiyle ilgisi olması gerekmez). Kuralları pano panelinde
+**Ayarlar → Firebase → Kurulum adımları ve güvenlik kuralları** bölümünden kopyalayıp Firebase konsolunda
+**Realtime Database → Kurallar** bölümüne yapıştırın, ya da:
+
+```sh
+kilitx-pano kurallar > database.rules.json
+```
+
+ya da doğrudan [`pano.rules.json`](pano.rules.json) dosyasını kullanın.
+
+## B) KilitX'in mobil bulutuyla aynı veritabanı (isteğe bağlı)
 
 Bir veritabanının tek kural dosyası vardır. KilitX'in kurallarına `pano` bölümünü ekleyin
 (KilitX'in kurallarına dokunulmaz):
@@ -21,19 +33,13 @@ firebase deploy --only database          # birleşik dosyayı yayınlayın
 ya da Firebase konsolunda **Realtime Database → Kurallar** bölümüne birleşik dosyanın içeriğini yapıştırın.
 KilitX güncellenip kuralları değişirse birleştirmeyi tekrarlayın.
 
-## B) Pano için ayrı veritabanı
-
-```sh
-kilitx-pano kurallar > database.rules.json
-```
-
-ya da doğrudan [`pano.rules.json`](pano.rules.json) dosyasını kullanın.
-
 ## Panelde
 
-**Ayarlar → Bağlantı → Firebase Realtime Database** alanına veritabanı adresini yazın
-(ör. `okulunuz-default-rtdb.europe-west1.firebasedatabase.app`) ve kaydedin. Cihaz kodu değişir: Firebase'den
-alacak ekranları yeni kodla yeniden eşleştirin.
+**Ayarlar → Firebase** bölümündeki **Veritabanı adresi** alanına adresi yazın
+(ör. `https://okulunuz-default-rtdb.europe-west1.firebasedatabase.app`), **🔌 Bağlantıyı dene** ile kuralları
+denetleyin ve kaydedin. Yeni adres imzalı yayınla ekranlara gider; ekranlar yeni veritabanına kendiliğinden geçer,
+yeniden eşleştirme gerekmez (ekranın sunucuya ya da eski veritabanına bir kez ulaşması yeterlidir). Henüz
+eşleştirilmemiş ekranlar paneldeki güncel cihaz koduyla eşleştirilir.
 
 Firebase'in ücretsiz planında 1 GB depolama ve ayda 10 GB indirme vardır. Büyük videolar için
 **Firebase'e yüklenecek en büyük dosya** sınırını düşük tutun; sınırı aşan dosyalar yalnızca yerel ağdan iner.

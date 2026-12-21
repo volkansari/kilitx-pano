@@ -99,10 +99,7 @@ pub fn eslestir(dizin: &Path, kod: &str, ad: Option<String>, grup: Option<String
         grup: grup.or_else(|| eski.as_ref().map(|a| a.grup.clone())).unwrap_or_default(),
         tarayici: tarayici.or_else(|| eski.as_ref().map(|a| a.tarayici)).unwrap_or(true),
     };
-    let yol = ayar_yolu(dizin);
-    std::fs::write(&yol, serde_json::to_vec_pretty(&ayar).expect("json")).map_err(|e| format!("{}: {e}", yol.display()))?;
-    crate::sunucu::gizli_yap(&yol);
-    sahibini_esitle(dizin, &yol);
+    ayar_yaz(dizin, &ayar)?;
     Ok(ayar)
 }
 
@@ -119,11 +116,28 @@ pub fn ayarla(dizin: &Path, ad: Option<String>, grup: Option<String>, tarayici: 
     if let Some(t) = tarayici {
         ayar.tarayici = t;
     }
+    ayar_yaz(dizin, &ayar)?;
+    Ok(ayar)
+}
+
+fn ayar_yaz(dizin: &Path, ayar: &CihazAyari) -> Result<(), String> {
     let yol = ayar_yolu(dizin);
-    std::fs::write(&yol, serde_json::to_vec_pretty(&ayar).expect("json")).map_err(|e| format!("{}: {e}", yol.display()))?;
+    std::fs::write(&yol, serde_json::to_vec_pretty(ayar).expect("json")).map_err(|e| format!("{}: {e}", yol.display()))?;
     crate::sunucu::gizli_yap(&yol);
     sahibini_esitle(dizin, &yol);
-    Ok(ayar)
+    Ok(())
+}
+
+/// İmzalı yayındaki Firebase adresi ekranın kodundakinden farklıysa güncellenmiş ayar (yeniden eşleştirme
+/// gerekmez). Yerel ağ adresi olmayan ekranın Firebase'i boşaltılmaz: içerik alacak yolu kalmazdı.
+fn firebase_guncel(ayar: &CihazAyari, y: &Yayin) -> Option<CihazAyari> {
+    let f = y.firebase.as_ref()?;
+    if *f == ayar.kod.f || firebase_sunucusu(f).as_ref() != Some(f) || (f.is_empty() && ayar.kod.s.is_empty()) {
+        return None;
+    }
+    let mut yeni = ayar.clone();
+    yeni.kod.f = f.clone();
+    Some(yeni)
 }
 
 /// root ile yazılan ayar dosyası, servisin kullanıcısına ait klasördeyse ona devredilir.
@@ -271,6 +285,7 @@ impl Cihaz {
     fn yayini_uygula(&self, zarf: &Zarf) -> Result<bool, String> {
         let ayar = self.ayar().ok_or("eşleştirilmemiş")?;
         let y = yayini_ac(&ayar, zarf)?;
+        let yeni_ayar = firebase_guncel(&ayar, &y);
         let mut d = self.durum.lock().unwrap();
         if d.yayin.as_ref().is_some_and(|e| e.surum >= y.surum) {
             return Ok(false);
@@ -283,6 +298,13 @@ impl Cihaz {
         self.hazirlari_tara(&mut d);
         drop(d);
         let _ = std::fs::write(self.dizin.join("yayin.json"), serde_json::to_vec(zarf).expect("json"));
+        // Ayar izleyicisi dosyanın değiştiğini birkaç saniye içinde görür ve bağlantıları yeniden kurar.
+        if let Some(a) = yeni_ayar {
+            match ayar_yaz(&self.dizin, &a) {
+                Ok(()) => println!("Firebase adresi yayınla güncellendi: {}", if a.kod.f.is_empty() { "(kapalı)" } else { &a.kod.f }),
+                Err(e) => eprintln!("Firebase adresi kaydedilemedi: {e}"),
+            }
+        }
         *self.indir_tetik.0.lock().unwrap() = true;
         self.indir_tetik.1.notify_all();
         Ok(true)
@@ -842,6 +864,28 @@ fn tarayici_bul(adres: &str) -> Option<(PathBuf, Vec<String>)> {
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn firebase_adresi_yayindan_alinir() {
+        let kod = KanalKodu { k: kripto::yeni_kimlik(), a: String::new(), p: String::new(), s: "http://10.0.0.5:7890".into(), f: String::new() };
+        let ayar = CihazAyari { kod, id: "c".into(), ad: "e".into(), grup: String::new(), tarayici: true };
+        let yeni = "okul-default-rtdb.europe-west1.firebasedatabase.app".to_string();
+        let mut y = Yayin { firebase: Some(yeni.clone()), ..Default::default() };
+        let a = firebase_guncel(&ayar, &y).unwrap();
+        assert_eq!(a.kod.f, yeni);
+        // Aynı adres, eski sunucunun yayını, geçersiz adres: değişiklik yok.
+        assert!(firebase_guncel(&a, &y).is_none());
+        y.firebase = None;
+        assert!(firebase_guncel(&ayar, &y).is_none());
+        y.firebase = Some("kotu.example.com".into());
+        assert!(firebase_guncel(&ayar, &y).is_none());
+        // Kapatma: yerel ağ adresi varsa uygulanır, yoksa ekran yolsuz kalmasın diye uygulanmaz.
+        y.firebase = Some(String::new());
+        assert_eq!(firebase_guncel(&a, &y).unwrap().kod.f, "");
+        let mut yalniz_bulut = a.clone();
+        yalniz_bulut.kod.s.clear();
+        assert!(firebase_guncel(&yalniz_bulut, &y).is_none());
+    }
 
     #[test]
     fn paket_dizin_disina_cikmaz() {

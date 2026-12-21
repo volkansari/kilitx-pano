@@ -109,6 +109,11 @@ pub struct Yayin {
     pub kapali_bas: String,
     #[serde(default)]
     pub kapali_bit: String,
+    /// Sunucunun kullandığı Firebase veritabanı (boş: yalnızca yerel ağ). Panelde değiştirilince imzalı yayınla
+    /// ekranlara gider; ekranlar kanal kodunu kendiliğinden günceller, yeniden eşleştirme gerekmez.
+    /// `None`: bu alanı bilmeyen eski sunucunun yayını (ekranın ayarı değişmez).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firebase: Option<String>,
 }
 
 impl Yayin {
