@@ -140,6 +140,58 @@ fn firebase_guncel(ayar: &CihazAyari, y: &Yayin) -> Option<CihazAyari> {
     Some(yeni)
 }
 
+/// Eşleştirme sayfasının yerel ağ portu (yalnızca eşleşmemiş Android ekranda, eşleşene kadar açık).
+pub const ESLESTIRME_PORTU: u16 = 7894;
+
+const ESLESTIRME_SAYFASI: &str = r#"<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>KilitX Pano eşleştirme</title><style>body{font:16px system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#1b2430}
+textarea,input{width:100%;box-sizing:border-box;font:inherit;padding:8px;margin:6px 0 14px;border:1px solid #c8d0dc;border-radius:6px}
+textarea{height:110px;font-family:Consolas,monospace;font-size:13px}button{font:inherit;padding:9px 18px;border:0;border-radius:6px;background:#2459c9;color:#fff;cursor:pointer}
+#s{margin-top:14px}</style></head><body><h2>KilitX Pano: ekranı eşleştir</h2>
+<p>Pano panelinde <b>Ayarlar → Cihaz kodu</b> bölümündeki <code>PANO1:…</code> kodunu yapıştırın.</p>
+<label>Cihaz kodu<textarea id="k" placeholder="PANO1:…"></textarea></label>
+<label>Ekran adı<input id="a" value="__AD__"></label>
+<button id="b">Eşleştir</button><div id="s"></div>
+<script>
+document.getElementById("b").onclick=async()=>{const k=document.getElementById("k").value,m=k.match(/PANO1:[A-Za-z0-9_-]+/),s=document.getElementById("s");
+const r=await fetch("/eslestir",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kod:m?m[0]:k,ad:document.getElementById("a").value})}).catch(e=>null);
+s.textContent=!r?"Ekrana ulaşılamadı.":r.ok?"✔ Eşleştirildi. Ekran birkaç saniye içinde yayını gösterir; bu sayfa kapanır.":"⚠ "+await r.text();};
+</script></body></html>"#;
+
+/// Eşleşmemiş ekranın yerel ağdaki eşleştirme sayfası: kumandayla uzun kod yazmak yerine kod bir
+/// bilgisayardan yapıştırılır. Ekran eşleşince (sayfadan ya da başka yoldan) kapanır.
+pub fn eslestirme_sayfasi(dizin: &Path, adres: &str, varsayilan_ad: &str) -> Result<(), String> {
+    if ayar_oku(dizin).is_some() {
+        return Ok(());
+    }
+    let sunucu = Server::http(adres).map_err(|e| format!("{adres}: {e}"))?;
+    let sayfa = ESLESTIRME_SAYFASI.replace("__AD__", &varsayilan_ad.replace(['"', '<', '>', '&'], ""));
+    while ayar_oku(dizin).is_none() {
+        let Ok(Some(mut istek)) = sunucu.recv_timeout(Duration::from_secs(1)) else { continue };
+        let (yol, _) = web::ayir(istek.url());
+        let yanit = match (istek.method(), yol.as_str()) {
+            (Method::Get, "/") => web::html(&sayfa),
+            (Method::Post, "/eslestir") => {
+                #[derive(Deserialize)]
+                struct E {
+                    kod: String,
+                    #[serde(default)]
+                    ad: String,
+                }
+                match web::govde_json::<E>(&mut istek, 16 * 1024)
+                    .and_then(|e| eslestir(dizin, &e.kod, Some(e.ad.trim().to_string()).filter(|a| !a.is_empty()), None, Some(true)))
+                {
+                    Ok(a) => web::metin(200, &a.ad),
+                    Err(e) => web::hata(400, e),
+                }
+            }
+            _ => web::hata(404, "yok"),
+        };
+        let _ = istek.respond(yanit);
+    }
+    Ok(())
+}
+
 /// root ile yazılan ayar dosyası, servisin kullanıcısına ait klasördeyse ona devredilir.
 fn sahibini_esitle(dizin: &Path, yol: &Path) {
     #[cfg(unix)]
@@ -864,6 +916,24 @@ fn tarayici_bul(adres: &str) -> Option<(PathBuf, Vec<String>)> {
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn eslestirme_sayfasi_eslestirir_ve_kapanir() {
+        let dizin = std::env::temp_dir().join(format!("pano-eslestirme-{}", kripto::yeni_kimlik()));
+        std::fs::create_dir_all(&dizin).unwrap();
+        let kod = KanalKodu { k: kripto::yeni_kimlik(), a: kripto::b64(&[1; 32]), p: kripto::b64(&[2; 32]), s: String::new(), f: String::new() };
+        let d2 = dizin.clone();
+        let t = std::thread::spawn(move || eslestirme_sayfasi(&d2, "127.0.0.1:17894", "TV-1"));
+        std::thread::sleep(Duration::from_millis(300));
+        let sayfa = ureq::get("http://127.0.0.1:17894/").call().unwrap().into_string().unwrap();
+        assert!(sayfa.contains("value=\"TV-1\""));
+        assert!(ureq::post("http://127.0.0.1:17894/eslestir").send_json(json!({"kod": "PANO1:bozuk"})).is_err());
+        ureq::post("http://127.0.0.1:17894/eslestir").send_json(json!({"kod": kod.metin(), "ad": "Kantin"})).unwrap();
+        t.join().unwrap().unwrap();
+        let a = ayar_oku(&dizin).unwrap();
+        assert_eq!((a.ad.as_str(), a.kod.k.as_str()), ("Kantin", kod.k.as_str()));
+        let _ = std::fs::remove_dir_all(&dizin);
+    }
 
     #[test]
     fn firebase_adresi_yayindan_alinir() {

@@ -1,0 +1,54 @@
+// KilitX Pano ekran uygulaması. Ekran ajanı Rust kütüphanesidir (libpano.so, kök dizindeki Cargo projesi);
+// önce cargo-ndk ile app/src/main/jniLibs altına derlenir (bkz. .github/workflows).
+plugins {
+    id "com.android.application"
+}
+
+def surum = (new File(rootDir, "../Cargo.toml").text =~ /(?m)^version\s*=\s*"([^"]+)"/)[0][1]
+def parcalar = surum.tokenize(".").collect { it.replaceAll(/\D.*/, "").toInteger() }
+
+android {
+    namespace "com.kilitx.pano"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.kilitx.pano"
+        minSdk 21
+        targetSdk 35
+        versionCode parcalar[0] * 10000 + parcalar[1] * 100 + parcalar[2]
+        versionName surum
+    }
+
+    // Sürüm imzası: ANDROID_IMZA_DOSYASI (PKCS12), ANDROID_IMZA_SIFRESI, ANDROID_IMZA_ADI.
+    // Yoksa hata ayıklama anahtarıyla imzalanır (yalnızca deneme; güncelleme olarak kurulamaz).
+    signingConfigs {
+        surum {
+            def dosya = System.getenv("ANDROID_IMZA_DOSYASI")
+            if (dosya) {
+                storeFile file(dosya)
+                storeType "pkcs12"
+                storePassword System.getenv("ANDROID_IMZA_SIFRESI")
+                keyAlias System.getenv("ANDROID_IMZA_ADI") ?: "kilitx-pano"
+                keyPassword System.getenv("ANDROID_IMZA_SIFRESI")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("ANDROID_IMZA_DOSYASI") ? signingConfigs.surum : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+}

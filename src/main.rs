@@ -1,13 +1,6 @@
 //! KilitX Pano: uzaktan yönetilen dijital tabela (KilitX eklentisi, ayrı kurulur).
 
-mod cihaz;
-mod eklenti;
-mod firebase;
-mod kripto;
-mod kurallar;
-mod model;
-mod sunucu;
-mod web;
+use pano::{cihaz, eklenti, kurallar, model, sunucu};
 
 use std::path::PathBuf;
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulama simgesi: ekran ve ayak. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#2459C9" android:pathData="M8,4h32a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M11,13h26a2,2 0,0 1,2 2v15a2,2 0,0 1,-2 2h-26a2,2 0,0 1,-2 -2v-15a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#2459C9" android:pathData="M14,17h11v3h-11zM14,22h20v2h-20zM14,26h16v2h-16z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M22,32h4v3h5v2h-14v-2h5z" />
+</vector>
